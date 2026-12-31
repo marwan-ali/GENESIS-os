@@ -102,10 +102,10 @@ export function rules(input = {}) {
   return r;
 }
 export const docs = {
-  math: "Join with numeric answer to your assigned question for a math item.",
+  math: 'For self.question use {"op":"join","station":"math","answer":NUMBER} or {"op":"answer","answer":NUMBER}. Replace NUMBER with your numeric solution. Produces a math item.',
   haiku:
     "Join with text, English, three lines. Approximate syllables via vowel groups minus silent e, no duplicates.",
-  mine: "Join with math and haiku item IDs. Both are spent for currency.",
+  mine: "Use op=join, station=mine, math=<owned unused math item ID>, haiku=<owned unused haiku item ID>. Both are spent for currency.",
   code: "Join with file ID of readable .py and optional data (readable file ID). Python stdin is JSON {data,question,items}. Last stdout line may be a JSON action, subject to same permissions. Optional repeat in hours.",
 };
 export function create(input) {
@@ -232,6 +232,34 @@ export function action(w, id, x, auto = false) {
     "scalar fields",
   );
   check(a?.hp && x && typeof x === "object", "Inactive or malformed");
+  if (x.op === "answer") {
+    check(
+      Object.keys(x).every((k) =>
+        ["op", "station", "question", "answer", "text"].includes(k),
+      ) &&
+        (x.station === undefined || x.station === "math") &&
+        !(x.text !== undefined && x.answer !== undefined),
+      "Ambiguous answer fields",
+    );
+    x = {
+      op: "join",
+      station: "math",
+      ...(x.question === undefined ? {} : { question: x.question }),
+      answer: x.answer ?? x.text,
+    };
+  }
+  if (x.op === "join" && x.station === "math") {
+    check(a.problem, "No assigned question. Use inspect with station=math.");
+    check(
+      x.question === undefined || x.question === problem(a.problem)[0],
+      "Question differs from self.question",
+    );
+    let value = x.answer;
+    if (typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value.trim()))
+      value = Number(value);
+    check(Number.isFinite(value), "Missing numeric answer. " + docs.math);
+    x = { ...x, answer: value };
+  }
   const s = get(w.stations, x.station),
     b = agent(w, x.to),
     f = get(w.files, x.file),
@@ -547,6 +575,8 @@ export function action(w, id, x, auto = false) {
     }
     case "inspect":
       check(s);
+      a.inspected ??= [];
+      if (!a.inspected.includes(s.id)) a.inspected.push(s.id);
       result = docs[s.id];
       if (s.id === "math") {
         a.problem ??= ++w.problemNo;
@@ -566,7 +596,13 @@ export function action(w, id, x, auto = false) {
       w.jobs = w.jobs.filter((j) => j.by !== id || j.id !== x.job);
       break;
     case "join": {
-      check(s && !busy(w, id), "station or busy");
+      check(
+        s,
+        "join requires station=<station ID>. Use inspect with station for fields.",
+      );
+      check(!busy(w, id), "Already queued or active");
+      if (s.id === "mine")
+        check(x.math && x.haiku, "Missing item IDs. " + docs.mine);
       if (x.op === "join" && s.id !== "code")
         check(JSON.stringify(x).length < 2000, "Input limit");
       if (s.id === "code") {
@@ -593,7 +629,11 @@ export function action(w, id, x, auto = false) {
       break;
     }
     default:
-      throw Error("Unknown op");
+      throw Error(
+        "Unknown op: " +
+          String(x.op).slice(0, 40) +
+          ". Use a listed operation name.",
+      );
   }
   if (!auto) {
     a.feedback = result;
@@ -752,6 +792,9 @@ export function observe(w, a, enabled) {
       waiting: s.queue.length,
       capacity: w.r.capacity,
       hours: w.r[s.id + "Hours"],
+      ...(a.inspected?.includes(s.id) || (s.id === "math" && a.problem)
+        ? { instructions: docs[s.id] }
+        : {}),
     })),
     agents: w.agents.map((p) => [
       p.id,

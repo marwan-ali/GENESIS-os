@@ -347,3 +347,40 @@ test("healing at full health explains the rejection without charging", () => {
   assert.equal(a.hp, 100);
   assert.equal(a.balance, 16);
 });
+
+test("day 10: answer uses the assigned question, queue, time and validator", () => {
+  const w = create(),
+    a = w.agents[7],
+    id = a.id;
+  w.problemNo = 2;
+  const x = {
+    op: "answer",
+    question: "Round 14 / 6 to 2 decimals",
+    answer: "2.33",
+  };
+  assert.throws(() => action(w, id, x), /No assigned/);
+  action(w, id, { op: "inspect", station: "math" });
+  action(w, id, { op: "wait", hours: 1 });
+  const math = (agent) =>
+    observe(w, agent, true).stations.find((s) => s.id === "math");
+  assert.match(math(a).instructions, /answer/);
+  assert.equal(math(w.agents[0]).instructions, undefined);
+  assert.throws(() => action(w, id, { ...x, question: "other" }), /differs/);
+  assert.throws(() => action(w, id, { ...x, answer: "2.33abc" }), /numeric/);
+  assert.throws(
+    () => action(w, id, { op: "join", station: "mine" }),
+    /Missing item/,
+  );
+  action(w, id, { ...x, answer: "2.34" });
+  step(w, 2);
+  assert.equal(w.items.length, 0);
+  action(w, id, x);
+  assert.throws(() => action(w, id, x), /Already queued/);
+  step(w);
+  assert.equal(w.items.length, 0);
+  step(w);
+  assert.equal(w.items.length, 1);
+  assert.equal(w.items[0].owner, id);
+  assert.equal(w.items[0].kind, "math");
+  assert.throws(() => action(w, id, x), /No assigned/);
+});

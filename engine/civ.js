@@ -65,6 +65,7 @@ const shape = rec({
       unread: list(S),
       feedback: S,
       problem: nul(N),
+      inspected: opt(list(S, 4)),
       pulse: opt(N),
       pulses: opt(N),
       errors: opt(N),
