@@ -1,0 +1,35 @@
+{
+  "name": "genesis",
+  "version": "1.0.0",
+  "description": "GENESIS OS · digital civilizations lab, entirely in the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "vite build && node tests/python.js && node tests/browser.js && node tests/heavy.js",
+    "runtime": "node tools/runtime.js"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@codemirror/lang-python": "^6.2.1",
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.1",
+    "@uiw/react-codemirror": "^4.25.20",
+    "cytoscape": "^3.35.1",
+    "d3-geo": "^3.1.2",
+    "fake-indexeddb": "^6.2.9",
+    "lucide-react": "^1.98.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "pyodide": "0.29.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "topojson-client": "^3.1.0",
+    "vite": "^8.4.6",
+    "world-atlas": "^2.0.2"
+  }
+}
