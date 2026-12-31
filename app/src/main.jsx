@@ -12,103 +12,86 @@ import "@fontsource/ibm-plex-sans-arabic/500.css";
 import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import {
-  Orbit,
-  Monitor,
+  LayoutGrid,
+  Users,
   Network,
   MessagesSquare,
   FolderOpen,
   TerminalSquare,
   ChartNoAxesCombined,
-  Boxes,
+  Briefcase,
   History,
   Settings,
   Play,
   Pause,
   StepForward,
-  Save,
-  Plus,
   Minus,
   Square,
   Copy,
   X,
   Clock3,
-  Coins,
-  HeartPulse,
-  Activity,
-  Users,
-  ChevronLeft,
-  ChevronRight,
-  Radio,
-  Calculator,
-  Feather,
-  CodeXml,
-  Pickaxe,
-  Layers,
-  Globe2,
-  ShieldCheck,
   CircleStop,
-  Maximize2,
-  Grid2X2,
-  ArrowUpRight,
   PanelLeft,
   PanelRight,
-  Bell,
   Database,
-  FlaskConical,
-  Wallet,
   Menu,
   Languages,
-  ScanLine,
+  FileText,
+  DoorOpen,
 } from "lucide-react";
-import { Planet, Avatar } from "./planet";
+import { Home, nameOf, stamp, roomsOf } from "./rooms";
 import { AppView } from "./views";
 import "./style.css";
 import { createEngine } from "../../engine/index.js";
 import { Store } from "../../engine/store.js";
 import { Python } from "./python";
 export const C = createContext();
+// Position is the app id. "order" is how the menu shows them.
 const icons = [
-  Orbit,
-  Monitor,
+  LayoutGrid,
+  Users,
   Network,
   MessagesSquare,
   FolderOpen,
   TerminalSquare,
   ChartNoAxesCombined,
-  Boxes,
+  Briefcase,
   History,
   Settings,
 ];
+const order = [0, 7, 4, 1, 3, 5, 6, 2, 8, 9],
+  tabs = [0, 7, 4, 1];
 const titles = [
-  "المرصد",
-  "الأجهزة",
+  "الغرف",
+  "الوكلاء",
   "الشبكة",
   "الرسائل",
   "الملفات",
   "الطرفية",
   "الاقتصاد",
-  "الموارد",
+  "العمل",
   "السجل الزمني",
   "الإعدادات",
 ];
 const en = [
-  "Observatory",
-  "Devices",
+  "Rooms",
+  "Agents",
   "Network",
   "Messages",
   "Files",
   "Terminal",
   "Economy",
-  "Resources",
+  "Work",
   "Timeline",
   "Settings",
 ];
-export const stations = {
-  math: ["الرياضيات", "Mathematics", Calculator, "#65aaff"],
-  haiku: ["الهايكو", "Haiku", Feather, "#b69bfa"],
-  code: ["البرمجة", "Programming", CodeXml, "#4ad4be"],
-  mine: ["التعدين", "Mining", Pickaxe, "#ecb462"],
-};
+const iconOf = (id) =>
+  icons[id] ||
+  (String(id).startsWith("room:")
+    ? DoorOpen
+    : String(id).startsWith("file:")
+      ? FileText
+      : Users);
 export const time = (h) => String(h % 24).padStart(2, "0") + ":00";
 export const sum = (list, key) => list.reduce((v, x) => v + (x[key] || 0), 0);
 const names = {
@@ -132,6 +115,15 @@ const names = {
   automated: "إنتاج آلي",
   compute: "تشغيل",
   output: "مخرجات",
+  rename: "غيّر اسمه",
+  profile: "حدّث صفحته",
+  space: "أنشأ غرفة",
+  channel: "أنشأ قناة",
+  edit: "عدّل ملفاً",
+  publish: "نشر أداة",
+  invite: "دعا",
+  remove: "أزال",
+  cooldown: "استراحة إجبارية",
 };
 const errors = {
   "Budget limit": "وصلت الميزانية لحدها",
@@ -149,7 +141,7 @@ const errors = {
   "Failed to fetch": "تعذر الاتصال بالشبكة",
 };
 export function Events({ list, short = false }) {
-  const { t, open, inspect } = useContext(C);
+  const { t, w, open, inspect } = useContext(C);
   return (
     <div className="events">
       {list.map((e) => (
@@ -161,223 +153,29 @@ export function Events({ list, short = false }) {
           onClick={() => (e.trace ? inspect(e.trace) : open(e.by))}
         >
           <span className="signal" />
-          <bdi>{e.by}</bdi>
+          <b dir="auto">{nameOf(w, e.by)}</b>
           <span>
             {t(names[e.type] || e.type, e.type)}{" "}
-            {e.to === "world"
+            {e.to === "world" || ["create", "edit"].includes(e.type)
               ? ""
-              : stations[e.to]
-                ? t(...stations[e.to])
-                : e.to}
+              : nameOf(w, e.to, t)}
           </span>
           {!short && (
             <em>
-              {e.amount || ""} {e.detail}
+              {e.amount || ""} {e.type === "send" ? "" : e.detail}
             </em>
           )}
-          <time>
-            {!short ? "D" + Math.floor(e.t / 24) + " " : ""}
-            {time(e.t)}
-          </time>
+          <time>{short ? time(e.t) : stamp(e.t)}</time>
         </button>
       ))}
     </div>
-  );
-}
-export function Stations({ full = false }) {
-  const { w, t, open } = useContext(C);
-  return w.stations.map((s) => {
-    const [ar, eng, I, color] = stations[s.id];
-    return (
-      <div key={s.id} className="station">
-        <button onClick={() => open(full ? 8 : 7)}>
-          <span style={{ color, background: color + "16" }}>
-            <I />
-          </span>
-          {t(ar, eng)}
-          <div className="spacer" />
-          <bdi>
-            {s.active.length} / {w.r.capacity}
-          </bdi>
-          <div className="bars">
-            {Array.from({ length: w.r.capacity }, (_, i) => (
-              <div
-                key={i}
-                style={{ background: i < s.active.length ? color : "" }}
-              />
-            ))}
-          </div>
-        </button>
-        {full && (
-          <>
-            <p>
-              {t("الإشغال", "Usage")}{" "}
-              {Math.round((100 * s.hours) / Math.max(1, w.t * w.r.capacity))}% ·{" "}
-              {t("الانتظار", "Queue")}{" "}
-              {s.queue.map((j) => j.by).join(", ") || "—"} ·{" "}
-              {s.active
-                .map((j) => j.by + " (" + Math.max(0, j.end - w.t) + "h)")
-                .join(" ")}
-            </p>
-            <Events
-              list={w.events
-                .filter((e) => e.to === s.id)
-                .reverse()
-                .slice(0, 10)}
-            />
-          </>
-        )}
-      </div>
-    );
-  });
-}
-function Dashboard() {
-  const { t, w, d, open, control } = useContext(C),
-    alive = w.agents.filter((a) => a.hp).length,
-    spent = d.bills.reduce((s, x) => s + (x.cost ?? x.reserve), 0);
-  return (
-    <main>
-      <div className="heading">
-        <div>
-          <h1>{t("المرصد العام", "Observatory")}</h1>
-          <span className="sub">
-            <span className="mint">●</span> {t("العالم", "World")}{" "}
-            <bdi>GENESIS-{d.branch.slice(0, 4).toUpperCase()}</bdi>{" "}
-            <span> / </span> {t("اليوم", "Day")} {Math.floor(w.t / 24) + 1}
-          </span>
-        </div>
-        <div className="spacer" />
-        <button
-          className="btn"
-          onClick={() =>
-            control("save", {
-              label: "Day " + (1 + Math.floor(w.t / 24)) + " · " + time(w.t),
-            })
-          }
-        >
-          <Save />
-          {t("حفظ", "Save")}
-        </button>
-        <button className="btn primary" onClick={() => open(9)}>
-          <Plus />
-          {t("عالم جديد", "New world")}
-        </button>
-      </div>
-      {w.arm && (
-        <div className="row" style={{ marginBottom: 0 }}>
-          <bdi className="mint">
-            {w.arm} ·{" "}
-            {w.arm === "A"
-              ? "Do not die."
-              : t("دون دافع صريح", "No explicit motive")}
-          </bdi>
-          <div className="spacer" />
-          <button className="btn" onClick={() => open(8)}>
-            {t("مقارنة", "Compare")} A/B
-          </button>
-        </div>
-      )}
-      <section className="metrics">
-        {[
-          [
-            Users,
-            t("الوكلاء الأحياء", "Living agents"),
-            alive,
-            " / " + w.agents.length,
-            "#50dfbe",
-          ],
-          [
-            HeartPulse,
-            t("متوسط الصحة", "Mean health"),
-            Math.round(
-              (sum(w.agents, "hp") / w.agents.length / w.r.maxHealth) * 100,
-            ),
-            "%",
-            "#67aafa",
-          ],
-          [
-            Coins,
-            t("الكتلة النقدية", "Money supply"),
-            sum(w.agents, "balance"),
-            " CR",
-            "#edbb6c",
-          ],
-          [
-            Wallet,
-            t("ميزانية التجربة", "Experiment budget"),
-            "$" + spent.toFixed(3),
-            " / $" + w.r.budget,
-            "#b79bf4",
-          ],
-        ].map(([I, label, value, suffix, color], index) => (
-          <button key={index} onClick={() => open([1, 1, 6, 9][index])}>
-            <I style={{ color }} />
-            <div>
-              <span>{label}</span>
-              <strong>
-                {value}
-                <small>{suffix}</small>
-              </strong>
-            </div>
-          </button>
-        ))}
-      </section>
-      <div className="workspace">
-        <section className="planet">
-          <h3>
-            <Globe2 />
-            {t("خريطة العالم", "World map")}
-            <div className="spacer" />
-            <button onClick={() => open(2)}>
-              <Network />
-              {t("عرض الشبكة", "Network")}
-              <ArrowUpRight />
-            </button>
-          </h3>
-          <Planet w={w} t={t} open={open} />
-        </section>
-        <aside>
-          <section>
-            <h3>
-              <Boxes />
-              {t("محطات الإنتاج", "Production stations")}
-              <div className="spacer" />
-              <button onClick={() => open(7)}>
-                <Maximize2 />
-              </button>
-            </h3>
-            <div className="stationlist">
-              <Stations />
-            </div>
-          </section>
-          <section className="feed">
-            <h3>
-              <Activity />
-              {t("آخر الأحداث", "Latest events")}
-              <div className="spacer" />
-              <button onClick={() => open(8)}>
-                {t("عرض الكل", "View all")}
-                <ChevronLeft />
-              </button>
-            </h3>
-            <Events
-              short
-              list={w.events
-                .filter((e) => e.type !== "action")
-                .slice(-30)
-                .reverse()}
-            />
-          </section>
-        </aside>
-      </div>
-    </main>
   );
 }
 function Window({ win, change, close, focus, top, title }) {
   const { t } = useContext(C),
     [menu, show] = useState(false),
     drag = useRef(),
-    I = icons[win.id] || Monitor;
+    I = iconOf(win.id);
   function snap(left) {
     change({
       max: false,
@@ -449,7 +247,9 @@ function Window({ win, change, close, focus, top, title }) {
         <button onClick={() => show(!menu)}>
           <I />
         </button>
-        {title}
+        <span className="wintitle" dir="auto">
+          {title}
+        </span>
         <div className="spacer" />
         <button onClick={() => change({ min: true })}>
           <Minus />
@@ -514,12 +314,26 @@ function App({ engine, python }) {
   }
   const [d, update] = useState(() => engine.state()),
     [ar, lang] = useState(localStorage.lang !== "en"),
-    [wins, layout] = useState(JSON.parse(localStorage.layout || "[]")),
+    [wins, layout] = useState(JSON.parse(localStorage.windows || "[]")),
     [toast, say] = useState(""),
     [launch, toggle] = useState(false),
     timer = useRef();
   const t = (a, b) => (ar ? a : b),
-    title = (id) => (ar ? titles : en)[id] || id;
+    title = (id) => {
+      if (typeof id === "number") return (ar ? titles : en)[id];
+      const [kind, ref] = id.split(":");
+      if (kind === "file") {
+        const f = d.w.files.find((f) => f.id === ref);
+        return f
+          ? f.path.split("/").at(-1)
+          : d.w.items.find((i) => i.id === ref)?.text.split("\n")[0] || ref;
+      }
+      if (kind === "room") {
+        const r = roomsOf(d.w).find((r) => r.id === ref);
+        return r ? t(...r.name) : ref;
+      }
+      return nameOf(d.w, id);
+    };
   function notify(m) {
     say(m);
     clearTimeout(timer.current);
@@ -595,7 +409,7 @@ function App({ engine, python }) {
     };
   }, []);
   useEffect(() => {
-    localStorage.layout = JSON.stringify(wins);
+    localStorage.windows = JSON.stringify(wins);
   }, [wins]);
   useEffect(() => {
     document.documentElement.dir = ar ? "rtl" : "ltr";
@@ -690,7 +504,6 @@ function App({ engine, python }) {
           </div>
           <div className="tools">
             <span className={"mode " + (w.r.mode === "live" ? "paid" : "")}>
-              <FlaskConical />
               {w.r.mode === "demo"
                 ? t("وضع تجريبي", "Demo mode")
                 : "OpenRouter"}
@@ -705,26 +518,27 @@ function App({ engine, python }) {
             >
               <CircleStop />
             </button>
-            <button className="mobile" onClick={() => toggle(!launch)}>
-              <Menu />
-            </button>
           </div>
         </div>
         <div className="middle">
           <nav className={launch ? "shown" : ""}>
-            {icons.map((I, i) => (
-              <button
-                title={"Alt + " + i}
-                className={(top?.id ?? 0) === i ? "selected" : ""}
-                key={i}
-                onClick={() => open(i)}
-              >
-                <I />
-                {title(i)}
-              </button>
-            ))}
+            {order.map((i) => {
+              const I = icons[i];
+              return (
+                <button
+                  data-app={i}
+                  title={"Alt + " + i}
+                  className={(top?.id ?? 0) === i ? "selected" : ""}
+                  key={i}
+                  onClick={() => open(i)}
+                >
+                  <I />
+                  {title(i)}
+                </button>
+              );
+            })}
           </nav>
-          <Dashboard />
+          <Home />
         </div>
         <footer>
           {w.r.mode === "live" &&
@@ -745,7 +559,7 @@ function App({ engine, python }) {
           </span>
           <div className="spacer" />
           {wins.map((v) => {
-            const I = icons[v.id] || Monitor;
+            const I = iconOf(v.id);
             return (
               <button
                 className={top === v ? "mint" : ""}
@@ -763,9 +577,29 @@ function App({ engine, python }) {
           </span>
           <Clock />
         </footer>
-        <button className="mobile task" onClick={() => toggle(!launch)}>
-          <Grid2X2 />
-        </button>
+        <div className="mobile tabs">
+          {tabs.map((i) => {
+            const I = icons[i];
+            return (
+              <button
+                key={i}
+                data-tab={i}
+                className={!launch && (top?.id ?? 0) === i ? "selected" : ""}
+                onClick={() => open(i)}
+              >
+                <I />
+                {title(i)}
+              </button>
+            );
+          })}
+          <button
+            className={"more " + (launch ? "selected" : "")}
+            onClick={() => toggle(!launch)}
+          >
+            <Menu />
+            {t("المزيد", "More")}
+          </button>
+        </div>
       </div>
       {wins.map((v) => (
         <Window
@@ -785,15 +619,6 @@ function App({ engine, python }) {
         />
       ))}
       {trace && <Decision id={trace} close={() => inspect(null)} />}
-      {launch && (
-        <div className="switcher">
-          {wins.map((x) => (
-            <button key={x.id} onClick={() => open(x.id)}>
-              {title(x.id)}
-            </button>
-          ))}
-        </div>
-      )}
       {(toast || d.warning) && (
         <button
           className="toast"

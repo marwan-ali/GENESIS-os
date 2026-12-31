@@ -7,7 +7,7 @@ export default function Editor({ value }) {
       <CodeMirror
         value={value}
         editable={false}
-        theme="dark"
+        theme="light"
         height="300px"
         extensions={[python()]}
       />

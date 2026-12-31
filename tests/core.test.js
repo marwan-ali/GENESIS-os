@@ -301,3 +301,36 @@ test("private memory priority, explicit disclosure, erasure and archived snapsho
   assert.ok(!w.agents[0].memory.find((m) => m.id === ref));
   assert.equal((await db.frame(0)).agents[0].memory[0].text, "first");
 });
+
+test("agents own their name and page, others only read it", () => {
+  const w = create();
+  action(w, A, { op: "name", text: "Ada" });
+  action(w, A, { op: "profile", title: "Engineer", text: "Hi", color: "blue" });
+  action(w, A, { op: "profile", text: "Hello" });
+  const { page, name } = w.agents[0];
+  assert.deepEqual(
+    [name, page.title, page.text, page.edits],
+    ["Ada", "Engineer", "Hello", 2],
+  );
+  for (const text of ["ada", "AG-03", " Ada "])
+    assert.throws(() => action(w, B, { op: "name", text }), /Name taken/);
+  for (const x of [
+    {},
+    { color: "red" },
+    { text: "" },
+    { title: "x".repeat(81) },
+  ])
+    assert.throws(() => action(w, B, { op: "profile", ...x }));
+  action(w, B, { op: "visit", to: A });
+  assert.match(w.agents[1].feedback, /Hello/);
+  assert.equal(w.agents[1].page, undefined);
+  assert.ok(
+    w.events.some((e) => e.type === "rename" && e.detail === "AG-01 → Ada"),
+  );
+  assert.deepEqual(observe(w, w.agents[1], false).agents[0], [
+    A,
+    "Ada",
+    true,
+    "Engineer",
+  ]);
+});

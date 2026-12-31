@@ -46,7 +46,7 @@ test("demo runs, pauses on leave, resumes after a restart and branches", async (
   await sleep(2400);
   engine.leave();
   const t = get().w.t;
-  assert.ok(t >= 7 && get().w.events.some((e) => e.type === "mine"));
+  assert.ok(t >= 7 && get().w.events.some((e) => e.type === "start"));
   assert.equal(get().running, false);
   await sleep(500);
   assert.equal(get().w.t, t);

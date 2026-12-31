@@ -1,6 +1,7 @@
 import React, { useState, useRef, useContext, useEffect } from "react";
 import cytoscape from "cytoscape";
 import { C, Events } from "./main";
+import { nameOf } from "./rooms";
 const RECENT = 400;
 export default function Graph() {
   const { w, t, d } = useContext(C),
@@ -55,6 +56,7 @@ export default function Graph() {
         ...[...nodes].map((id) => ({
           data: {
             id,
+            label: nameOf(w, id, t),
             color:
               id === "world"
                 ? "#4893ef"
@@ -74,8 +76,8 @@ export default function Graph() {
         {
           selector: "node",
           style: {
-            label: "data(id)",
-            color: "#dce8ee",
+            label: "data(label)",
+            color: "#1d2939",
             "font-size": 11,
             "background-color": "data(color)",
             "text-margin-y": -5,
@@ -85,8 +87,8 @@ export default function Graph() {
           selector: "edge",
           style: {
             width: 1,
-            "line-color": "#3e5971",
-            "target-arrow-color": "#6289a7",
+            "line-color": "#c5ccd6",
+            "target-arrow-color": "#98a2b3",
             "target-arrow-shape": "triangle",
             "curve-style": "bezier",
           },

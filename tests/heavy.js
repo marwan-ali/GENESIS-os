@@ -33,9 +33,9 @@ try {
     c = await p.context().newCDPSession(p);
   await c.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await p.goto(s.url);
-  await p.waitForSelector(".node");
-  await p.locator(".tools .mobile").click();
-  await p.locator("nav button").nth(8).click();
+  await p.waitForSelector(".room");
+  await p.locator(".tabs .more").click();
+  await p.locator('nav [data-app="8"]').click();
   let t = Date.now();
   await p
     .locator("article input[type=file]")
@@ -49,7 +49,7 @@ try {
   console.log("import ms", Date.now() - t);
   t = Date.now();
   await p.reload();
-  await p.waitForSelector(".node");
+  await p.waitForSelector(".room");
   console.log("open ms", Date.now() - t);
   await p.evaluate(() => {
     window.long = [];
@@ -59,20 +59,20 @@ try {
   });
   await p.locator(".controls select").selectOption("8");
   await p.locator(".run").click();
-  for (const view of [0, 2, 5, 6, 8]) {
+  for (const view of [0, 1, 2, 4, 6, 7, 8]) {
     if (view) {
       await p.keyboard.press("Escape");
-      await p.locator(".tools .mobile").click();
-      await p.locator("nav button").nth(view).click();
+      await p.locator(".tabs .more").click();
+      await p.locator(`nav [data-app="${view}"]`).click();
       await p.waitForTimeout(1500);
     }
     const before = await p.locator(".simtime").innerText();
     await p.evaluate(() => (long.length = 0));
-    await p.waitForTimeout(4000);
+    await p.waitForTimeout(3000);
     const long = await p.evaluate(() => window.long);
     const sum = long.reduce((a, b) => a + b, 0);
     console.log(
-      `view ${view}: ${before} -> ${await p.locator(".simtime").innerText()}, blocked ${sum} of 4000 ms, longest ${Math.max(0, ...long)}`,
+      `view ${view}: ${before} -> ${await p.locator(".simtime").innerText()}, blocked ${sum} of 3000 ms, longest ${Math.max(0, ...long)}`,
     );
     assert.notEqual(await p.locator(".simtime").innerText(), before);
   }

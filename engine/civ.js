@@ -1,6 +1,6 @@
 // Portable civilization files. Imported files are untrusted: every field is
 // checked and unknown ones dropped, so a bad file can never corrupt the app.
-import { check, rules, docs } from "./world.js";
+import { check, rules, docs, colors } from "./world.js";
 export const FORMAT = "genesis-civilization",
   LIMIT = 256e6;
 const bad = (path) => {
@@ -70,6 +70,15 @@ const shape = rec({
       errors: opt(N),
       sleeping: opt(B),
       sendAfter: opt(N),
+      page: opt(
+        rec({
+          title: S,
+          text: S,
+          color: (v, p) => (v === "" || colors.includes(v) ? v : bad(p)),
+          edits: N,
+          t: N,
+        }),
+      ),
     }),
     100,
   ),

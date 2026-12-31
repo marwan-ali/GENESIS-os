@@ -24,8 +24,8 @@ import {
   Monitor,
   Settings,
 } from "lucide-react";
-import { C, Stations, Events, time, sum } from "./main";
-import { Avatar } from "./planet";
+import { C, Events, time, sum } from "./main";
+import { FileTable, People, Profile, Room, Work, nameOf, stamp } from "./rooms";
 const Graph = lazy(() => import("./graph"));
 const Editor = lazy(() => import("./editor"));
 function download(name, text) {
@@ -82,38 +82,8 @@ function Stats({ items }) {
     </div>
   );
 }
-function Device({ a }) {
-  const { w, d, t, open } = useContext(C),
-    s = w.stations.find((s) =>
-      [...s.active, ...s.queue].some((j) => j.by === a.id),
-    );
-  return (
-    <button className="card" onClick={() => open(a.id)}>
-      <div className="row">
-        <Avatar id={a.id} />
-        <bdi>{a.name}</bdi>
-        <div className="spacer" />
-        {!a.hp
-          ? t("متوفى", "Dead")
-          : s?.id ||
-            (d.pending.includes(a.id)
-              ? t("يعالج", "Thinking")
-              : t("متاح", "Idle"))}
-      </div>
-      <div className="row">
-        <bdi>{a.hp} HP</bdi>
-        <meter min="0" max={w.r.maxHealth} value={a.hp} />
-        <bdi>{a.balance} CR</bdi>
-      </div>
-      <p>
-        {t("غير مقروء", "Unread")} {a.unread.length} · {t("الاستيقاظ", "Wake")}{" "}
-        <bdi>{a.wake > 1e9 ? "—" : a.wake + " h"}</bdi>
-      </p>
-    </button>
-  );
-}
 function Workspace({ a }) {
-  const { w, t, d, open } = useContext(C);
+  const { w, t, open } = useContext(C);
   if (!a) return <p>—</p>;
   let id = a.id;
   return (
@@ -121,23 +91,18 @@ function Workspace({ a }) {
       <div className="row">
         <select value={id} onChange={(e) => open(e.target.value)}>
           {w.agents.map((x) => (
-            <option key={x.id}>{x.id}</option>
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
           ))}
         </select>
-        <bdi>{w.r.overrides[id] || w.r.model}</bdi>
       </div>
-      <Device a={a} />
-      <div className="row">
-        {[3, 4, 5, 8].map((k, i) => (
-          <button className="btn" key={k} onClick={() => open(k)}>
-            {t(
-              ["المراسلات", "الملفات", "الطرفية", "السجل"][i],
-              ["Messages", "Files", "Terminal", "History"][i],
-            )}
-          </button>
-        ))}
-      </div>
-      <pre>{a.feedback || "—"}</pre>
+      <Profile a={a} />
+      {a.feedback && (
+        <Panel title={t("آخر نتيجة وصلته", "Latest result")}>
+          {() => <pre dir="auto">{a.feedback}</pre>}
+        </Panel>
+      )}
       <Panel title={t("المخزون والعمليات", "Inventory and jobs")}>
         {() => (
           <>
@@ -160,13 +125,6 @@ function Workspace({ a }) {
         {() => (
           <>
             <Json data={{ notes: a.notes, memory: a.memory }} />
-          </>
-        )}
-      </Panel>
-      <Panel title={t("الملفات والمشاريع", "Files and projects")}>
-        {() => (
-          <>
-            <Files owner={id} />
           </>
         )}
       </Panel>
@@ -207,7 +165,9 @@ function Messages({ owner }) {
         <select value={who} onChange={(e) => choose(e.target.value)}>
           <option value="">{t("كل الوكلاء", "Agents")}</option>
           {w.agents.map((a) => (
-            <option key={a.id}>{a.id}</option>
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
           ))}
         </select>
         <select value={channel} onChange={(e) => room(e.target.value)}>
@@ -226,8 +186,11 @@ function Messages({ owner }) {
         .map((m) => (
           <div key={m.id} className="card">
             <bdi>
-              {m.id} · {m.by} → {m.to} · {m.t}h · {m.reply}
+              {stamp(m.t)} · {m.id} {m.reply && "↩ " + m.reply}
             </bdi>
+            <b>
+              {nameOf(w, m.by)} {t("إلى", "to")} {nameOf(w, m.to, t)}
+            </b>
             <p dir="auto">{m.text}</p>
             {m.file && (
               <details>
@@ -334,12 +297,16 @@ function Files({ owner, terminal, only }) {
         </p>
       )}
       {terminal && <PythonTest />}
-      <div className="row">
-        <SearchBox value={q} set={set} />
-        <code>/{path}</code>
-      </div>
-      {!q && (
-        <div className="row" dir="ltr">
+      {!only && (
+        <div className="row">
+          <SearchBox value={q} set={set} />
+          {path && (
+            <small dir="auto">{path.split("/").slice(1, -1).join(" / ")}</small>
+          )}
+        </div>
+      )}
+      {!q && !only && (
+        <div className="row">
           {path && (
             <button
               onClick={() =>
@@ -352,11 +319,12 @@ function Files({ owner, terminal, only }) {
                 )
               }
             >
-              ..
+              {t("رجوع", "Back")}
             </button>
           )}
           {dirs.map((x) => (
             <button
+              className="btn"
               key={x}
               onClick={() => {
                 select("");
@@ -364,42 +332,49 @@ function Files({ owner, terminal, only }) {
               }}
             >
               <Folder />
-              {x}
+              {!path || !x.startsWith("AG-") ? nameOf(w, x, t) : x}
             </button>
           ))}
         </div>
       )}
-      <div className="row">
-        {files
-          .filter((f) => q || !f.full.slice(path.length).includes("/"))
-          .slice(-150)
-          .map((x) => (
-            <button
-              key={x.id}
-              onClick={() => {
-                select(x.id);
-                version(-1);
-              }}
-            >
-              <File />
-              <code>{x.full}</code>
-            </button>
-          ))}
-      </div>
-      {!files.length ? (
+      {!only && (
+        <section className="block">
+          <FileTable
+            list={files
+              // Written documents first. Room output shows in its folder.
+              .filter((f) => q || path || terminal || !f.kind)
+              .map((f) => {
+                const v = f.versions.at(-1);
+                return {
+                  id: f.id,
+                  name: f.kind
+                    ? f.text.split("\n")[0]
+                    : f.path.split("/").at(-1),
+                  room: f.space || f.kind,
+                  t: v.t,
+                  by: v.by,
+                  versions: f.versions.length,
+                  code: f.path.endsWith(".py"),
+                };
+              })
+              .sort((a, b) => b.t - a.t)
+              .slice(0, 100)}
+          />
+        </section>
+      )}
+      {!only ? null : !files.length ? (
         <p>{t("لا توجد ملفات", "No files")}</p>
       ) : (
         f && (
           <>
             <div className="row">
-              <code>
-                {f.full} · {f.owner} · {f.id}
-              </code>
+              <b dir="auto">{nameOf(w, f.owner)}</b>
+              <div className="spacer" />
               <select value={v} onChange={(e) => version(+e.target.value)}>
                 <option value="-1">{t("الأحدث", "Latest")}</option>
                 {f.versions.map((z, i) => (
                   <option key={i} value={i}>
-                    v{i + 1} · {z.by} · {z.t}h
+                    v{i + 1} · {stamp(z.t)}
                   </option>
                 ))}
               </select>
@@ -414,7 +389,9 @@ function Files({ owner, terminal, only }) {
                 <Editor value={item.text} />
               </Suspense>
             ) : (
-              <pre>{item.text}</pre>
+              <pre dir="auto" className="doc">
+                {item.text}
+              </pre>
             )}
           </>
         )
@@ -478,7 +455,7 @@ function Economy() {
       />
       {a.map((x) => (
         <div className="row" key={x.id}>
-          <code>{x.id}</code>
+          <b>{x.name}</b>
           <progress
             style={{ flex: 1 }}
             value={x.balance}
@@ -1095,26 +1072,24 @@ function Config() {
 }
 export function AppView({ id }) {
   const { w } = useContext(C);
-  return typeof id === "string" ? (
-    <Workspace a={w.agents.find((a) => a.id === id)} />
-  ) : (
-    [
-      null,
-      <div className="grid">
-        {w.agents.map((a) => (
-          <Device a={a} key={a.id} />
-        ))}
-      </div>,
-      <Suspense>
-        <Graph />
-      </Suspense>,
-      <Messages />,
-      <Files />,
-      <Files terminal />,
-      <Economy />,
-      <Stations full />,
-      <Timeline />,
-      <Config />,
-    ][id]
-  );
+  if (typeof id === "string") {
+    const [kind, ref] = id.split(":");
+    if (kind === "room") return <Room id={ref} />;
+    if (kind === "file") return <Files only={ref} />;
+    return <Workspace a={w.agents.find((a) => a.id === id)} />;
+  }
+  return [
+    null,
+    <People />,
+    <Suspense>
+      <Graph />
+    </Suspense>,
+    <Messages />,
+    <Files />,
+    <Files terminal />,
+    <Economy />,
+    <Work />,
+    <Timeline />,
+    <Config />,
+  ][id];
 }

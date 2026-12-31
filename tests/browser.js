@@ -44,19 +44,19 @@ try {
       });
     });
     const open = async (i) => {
-      if (phone) await p.locator(".tools .mobile").click();
-      await p.locator("nav button").nth(i).click();
+      if (phone) await p.locator(".tabs .more").click();
+      await p.locator(`nav [data-app="${i}"]`).click();
       await p.waitForSelector("article");
     };
     const click = (text) => p.getByText(text, { exact: true }).first().click();
     const hour = async () => (await p.locator(".simtime").innerText()).trim();
     await p.goto(s.url);
-    await p.waitForSelector(".node");
-    assert.equal(await p.locator(".node").count(), 10);
+    await p.waitForSelector(".room");
+    assert.equal(await p.locator(".room").count(), 6);
 
     await p.locator(".controls select").selectOption("8");
     await click("تشغيل");
-    await p.waitForTimeout(3500);
+    await p.waitForTimeout(5000);
     // Going to the background stops the world, coming back does not restart it.
     await p.evaluate(() => {
       Object.defineProperty(document, "hidden", {
@@ -73,9 +73,36 @@ try {
     await p.waitForTimeout(700);
     assert.equal(await hour(), stopped);
     await p.reload();
-    await p.waitForSelector(".node");
+    await p.waitForSelector(".room");
     assert.equal(await hour(), stopped);
     await p.screenshot({ path: `artifacts/home-${width}.png` });
+
+    // A room shows who works in it and its tools. Agents write their own page.
+    await p.locator('[data-room="math"]').click();
+    await p.waitForSelector(".roompage .toolset");
+    await p.screenshot({ path: `artifacts/room-${width}.png` });
+    await p.keyboard.press("Escape");
+    await open(4);
+    await p.locator("article .files .tr").first().click();
+    await p.waitForSelector("article .doc");
+    await p.screenshot({ path: `artifacts/file-${width}.png` });
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Escape");
+    await open(1);
+    await p.getByText("أمين المكتبة").first().click();
+    await p.waitForSelector(".profile .bio");
+    assert.match(await p.locator(".profile").innerText(), /أنا نبراس/);
+    await p.screenshot({ path: `artifacts/profile-${width}.png` });
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Escape");
+    // Nothing may stick out sideways on a phone.
+    assert.ok(
+      await p.evaluate(() =>
+        [document.documentElement, document.querySelector("main")].every(
+          (e) => e.scrollWidth <= e.clientWidth,
+        ),
+      ),
+    );
 
     for (let i = 1; i <= 9; i++) {
       await open(i);
@@ -91,7 +118,7 @@ try {
           !(await p.locator("article .grid").innerText()).includes("Error"),
         );
       }
-      if ([5, 8].includes(i))
+      if ([1, 4, 7, 8, 9].includes(i))
         await p.screenshot({ path: `artifacts/view${i}-${width}.png` });
       for (const x of await p.locator("article summary").all()) await x.click();
       await p.keyboard.press("Escape");

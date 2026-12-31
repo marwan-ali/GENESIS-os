@@ -40,6 +40,7 @@ export const defaults = {
   overrides: {},
   mode: "demo",
 };
+export const colors = ["teal", "blue", "purple", "orange", "pink", "green"];
 export function check(ok, msg = "Invalid action") {
   if (!ok) throw Error(msg);
 }
@@ -241,8 +242,44 @@ export function action(w, id, x, auto = false) {
     case "wait":
       a.wake = x.hours ? w.t + integer(x.hours) : Number.MAX_SAFE_INTEGER;
       break;
-    case "name":
-      a.name = str(x.text, 36);
+    case "name": {
+      const name = str(x.text, 36).trim();
+      // Names are identities here: nobody can pose as someone else.
+      check(
+        !/[\x00-\x1f]/.test(name) &&
+          !w.agents.some(
+            (p) =>
+              p !== a &&
+              [p.id, p.name].some(
+                (v) => v.toLowerCase() === name.toLowerCase(),
+              ),
+          ),
+        "Name taken",
+      );
+      if (name !== a.name) log(w, id, "rename", "", 0, a.name + " → " + name);
+      a.name = name;
+      break;
+    }
+    case "profile": {
+      check(
+        ["title", "text", "color"].some((k) => x[k] !== undefined),
+        "Empty profile",
+      );
+      const old = a.page || { title: "", text: "", color: "", edits: 0 };
+      if (x.color !== undefined) check(colors.includes(x.color), "color");
+      a.page = {
+        title: x.title === undefined ? old.title : str(x.title, 80),
+        text: x.text === undefined ? old.text : str(x.text, 2000),
+        color: x.color ?? old.color,
+        edits: old.edits + 1,
+        t: w.t,
+      };
+      log(w, id, "profile", "", 0, a.page.title);
+      break;
+    }
+    case "visit":
+      check(b, "recipient");
+      result = JSON.stringify({ id: b.id, name: b.name, ...b.page });
       break;
     case "forget":
     case "prioritize":
@@ -703,6 +740,9 @@ export function observe(w, a, enabled) {
       name: a.name,
       health: a.hp,
       balance: a.balance,
+      profile: a.page
+        ? { title: a.page.title, text: a.page.text.slice(0, 300) }
+        : null,
       feedback: a.feedback,
       question: a.problem ? problem(a.problem)[0] : null,
     },
@@ -713,7 +753,12 @@ export function observe(w, a, enabled) {
       capacity: w.r.capacity,
       hours: w.r[s.id + "Hours"],
     })),
-    agents: w.agents.map((p) => [p.id, p.name, !!p.hp]),
+    agents: w.agents.map((p) => [
+      p.id,
+      p.name,
+      !!p.hp,
+      ...(p.page?.title ? [p.page.title] : []),
+    ]),
     items: w.items.filter((i) => i.owner === id && !i.used).slice(-25),
     files: w.files
       .filter((f) => access(w, f, id))
