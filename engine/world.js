@@ -480,7 +480,7 @@ export function action(w, id, x, auto = false) {
       pay(w, a, b, integer(x.amount), "transfer");
       break;
     case "heal":
-      check(a.hp < r.maxHealth);
+      check(a.hp < r.maxHealth, "Cannot heal: health already full");
       pay(w, a, null, r.healCost, "heal");
       a.hp = Math.min(r.maxHealth, a.hp + r.healPoints);
       break;

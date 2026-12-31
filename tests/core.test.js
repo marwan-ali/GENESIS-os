@@ -334,3 +334,16 @@ test("agents own their name and page, others only read it", () => {
     "Engineer",
   ]);
 });
+
+test("healing at full health explains the rejection without charging", () => {
+  const w = create();
+  const a = w.agents[5];
+  a.balance = 18;
+  assert.throws(() => action(w, a.id, { op: "heal" }), /health already full/);
+  assert.equal(a.balance, 18);
+  assert.equal(a.hp, 100);
+  a.hp = 95;
+  action(w, a.id, { op: "heal" });
+  assert.equal(a.hp, 100);
+  assert.equal(a.balance, 16);
+});

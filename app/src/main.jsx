@@ -178,7 +178,13 @@ export function Events({ list, short = false }) {
           </span>
           {!short && (
             <em>
-              {e.amount || ""} {e.type === "send" ? "" : e.detail}
+              {e.amount || ""}{" "}
+              {e.type === "send"
+                ? ""
+                : e.type === "rejected" &&
+                    e.detail === "Cannot heal: health already full"
+                  ? t("تعذّر العلاج لأن الصحة مكتملة", e.detail)
+                  : e.detail}
             </em>
           )}
           <time>{short ? time(e.t) : stamp(e.t)}</time>
