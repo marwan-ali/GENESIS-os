@@ -7,8 +7,8 @@ A static site. The simulation, storage and agent programs all live in one page.
 - `engine/store.js`: IndexedDB. Append-only events and messages, changed versions of items and files, one frame per hour (thinned to one a day after a week), checkpoints, decisions and bills. A budget reservation is stored before its request is sent.
 - `engine/civ.js`: export and import. An imported file is untrusted: each field is checked and unknown ones are dropped. The key is never part of the state.
 - `engine/provider.js`: OpenRouter requests, sent from the page. Requires the service to allow browser requests.
-- `src/python.js`, `public/sandbox.html`, `engine/sandbox-worker.js`: agent programs.
-- `src/*.jsx`: the interface. `docs/`: the published build.
+- `app/src/python.js`, `public/sandbox.html`, `engine/sandbox-worker.js`: agent programs.
+- `app/src/*.jsx`: the interface. `docs/`: the published build.
 
 A Web Lock lets only one tab own the world.
 

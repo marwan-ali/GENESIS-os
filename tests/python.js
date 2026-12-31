@@ -11,7 +11,7 @@ try {
     logLevel: "error",
     build: {
       write: false,
-      lib: { entry: "src/python.js", formats: ["iife"], name: "Host" },
+      lib: { entry: "app/src/python.js", formats: ["iife"], name: "Host" },
     },
   });
   const page = await s.browser.newPage();

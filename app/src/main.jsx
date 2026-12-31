@@ -63,8 +63,8 @@ import {
 import { Planet, Avatar } from "./planet";
 import { AppView } from "./views";
 import "./style.css";
-import { createEngine } from "../engine/index.js";
-import { Store } from "../engine/store.js";
+import { createEngine } from "../../engine/index.js";
+import { Store } from "../../engine/store.js";
 import { Python } from "./python";
 export const C = createContext();
 const icons = [

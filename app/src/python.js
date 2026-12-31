@@ -1,5 +1,5 @@
 // Runs agent programs one at a time, each in a brand-new isolated worker.
-import worker from "../engine/sandbox-worker.js?raw";
+import worker from "../../engine/sandbox-worker.js?raw";
 const VERSION = "0.29.3",
   BASE = "runtime/" + VERSION + "/",
   LIBS = { numpy: [], mpmath: [], sympy: ["mpmath"] };
