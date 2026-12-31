@@ -24,7 +24,14 @@ import {
 } from "./world.js";
 import { problem } from "./production.js";
 import { mock } from "./mock.js";
-import { catalog, prepare, generate, allowance, fits } from "./provider.js";
+import {
+  catalog,
+  prepare,
+  generate,
+  parseAction,
+  allowance,
+  fits,
+} from "./provider.js";
 import { FORMAT, parse, encode, decode } from "./civ.js";
 const uuid = () => crypto.randomUUID();
 const KNOWN = [
@@ -47,6 +54,7 @@ export async function createEngine({ store: db, python = null }) {
     models = [],
     epoch = 0,
     last = 0,
+    rejected = 0,
     turn = 0,
     timer = null;
   const pending = new Map(),
@@ -81,9 +89,10 @@ export async function createEngine({ store: db, python = null }) {
     quiet(db.save(w));
     changed();
   }
-  function apply(w, a, x, trace) {
+  function apply(w, a, x, trace, invalid) {
     const start = w.events.length;
     try {
+      if (invalid) throw invalid;
       action(w, a.id, x);
       a.errors = 0;
     } catch (e) {
@@ -198,18 +207,27 @@ export async function createEngine({ store: db, python = null }) {
         if (stamp !== epoch || !a.hp) return;
         if (result.usage.cost > reserve)
           throw Error("Price exceeded reservation");
-        let x;
+        let x, invalid;
         try {
-          x = JSON.parse(result.text);
-        } catch {}
-        record.execution = apply(w, a, x, trace);
+          check(
+            result.text?.trim?.() || result.usage.reasoning < body.max_tokens,
+            "Reasoning exhausted output",
+          );
+          x = parseAction(result.text, result.finish);
+        } catch (e) {
+          invalid = e;
+        }
+        record.execution = apply(w, a, x, trace, invalid);
         record.status = record.execution.events.some(
           (e) => e.type === "rejected",
         )
           ? "rejected"
           : "accepted";
         quiet(db.trace(trace, record));
-        programs(w);
+        rejected = record.status === "rejected" ? rejected + 1 : 0;
+        if (invalid) halt(invalid.message);
+        else if (rejected >= 5) halt("Five consecutive rejections");
+        else programs(w);
         return;
       }
     } catch (e) {
@@ -400,6 +418,7 @@ export async function createEngine({ store: db, python = null }) {
         for (const a of w.agents) prepare(w.r, observe(w, a, !!python), list);
         models = list;
         limit = left;
+        rejected = 0;
         live = true;
         warning = "";
         break;

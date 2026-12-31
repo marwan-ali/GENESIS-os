@@ -5,6 +5,7 @@ import { Store } from "../engine/store.js";
 import { createEngine } from "../engine/index.js";
 import { parse, decode, encode } from "../engine/civ.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let choice, usage;
 let sent = [],
   gate = null;
 globalThis.fetch = async (url, init) => {
@@ -15,7 +16,7 @@ globalThis.fetch = async (url, init) => {
           id: "deepseek/deepseek-v4-flash",
           context_length: 100000,
           pricing: { prompt: "0.00000009", completion: "0.00000018" },
-          supported_parameters: ["temperature", "response_format"],
+          supported_parameters: ["temperature", "response_format", "reasoning"],
         },
       ],
     });
@@ -29,8 +30,14 @@ globalThis.fetch = async (url, init) => {
       init.signal.addEventListener("abort", () => fail(Error("aborted"))),
     );
   return Response.json({
-    usage: { cost: 0.00031, prompt_tokens: 801, completion_tokens: 34 },
-    choices: [{ message: { content: '{"op":"remember","text":"fixture"}' } }],
+    usage: usage ?? {
+      cost: 0.00031,
+      prompt_tokens: 801,
+      completion_tokens: 34,
+    },
+    choices: [
+      choice ?? { message: { content: '{"op":"remember","text":"fixture"}' } },
+    ],
   });
 };
 let n = 0;
@@ -214,4 +221,101 @@ test("agent programs: result feeds the world, exit interrupts", async () => {
   await sleep(10);
   await call("step");
   assert.ok(w.events.some((e) => e.detail === "Interrupted"));
+});
+
+import { parseAction } from "../engine/provider.js";
+test("only normalize unambiguous scalar fields", () => {
+  const x = { op: "inspect", station: "math" };
+  assert.deepEqual(parseAction(JSON.stringify(x)), x);
+  assert.deepEqual(
+    parseAction('```json\n{"op":"inspect","args":{"station":"math"}}\n```'),
+    x,
+  );
+  for (const v of [
+    { ...x, args: {} },
+    { op: "wait", arguments: { op: "transfer" } },
+    { op: "join", args: { answer: [1] } },
+    [x],
+    null,
+  ])
+    assert.throws(() => parseAction(JSON.stringify(v)));
+});
+test("wrapped decisions keep the raw trace and pass through world rules", async (t) => {
+  t.after(() => (choice = undefined));
+  const { engine, call, get } = await host();
+  await call("new", live);
+  await call("key", "test-secret-simulated");
+  await call("enable");
+  const content = '{"op":"inspect","arguments":{"station":"math"}}';
+  choice = { message: { content } };
+  await call("step");
+  await sleep(60);
+  assert.ok(get().w.agents[0].problem);
+  const trace = await engine.decision(get().bills[0].trace);
+  assert.equal(trace.response, content);
+  assert.equal(trace.status, "accepted");
+  assert.equal(trace.request.reasoning.enabled, false);
+  choice = {
+    message: { content: '{"op":"transfer","args":{"amount":-3,"to":"AG-01"}}' },
+  };
+  for (let i = 0; i < 24 && get().live; i++) {
+    await call("step");
+    await sleep(15);
+  }
+  assert.equal(get().w.agents[0].balance, 30);
+  assert.equal(get().warning, "Five consecutive rejections");
+  assert.equal(get().bills.length, 6);
+});
+for (const [content, finish_reason, error] of [
+  ["", "stop", "Empty model response"],
+  ['{"op":"heal"}', "length", "Output token limit"],
+  ["oops", "stop", "Invalid action JSON"],
+])
+  test("stop paid loop: " + error, async (t) => {
+    t.after(() => (choice = undefined));
+    choice = { message: { content }, finish_reason };
+    const { engine, call, get } = await host();
+    await call("new", live);
+    await call("key", "test-secret-simulated");
+    await call("enable");
+    await call("run");
+    await sleep(60);
+    assert.equal(get().warning, error);
+    assert.equal(get().live, false);
+    assert.equal(get().running, false);
+    await assert.rejects(call("step"));
+    assert.equal(get().bills.length, 1);
+    assert.equal(get().bills[0].cost, 0.00031);
+    assert.equal(
+      (await engine.decision(get().bills[0].trace)).execution.feedback,
+      error,
+    );
+  });
+
+test("all 512 tokens spent on reasoning with null content stops spending", async (t) => {
+  t.after(() => {
+    choice = usage = undefined;
+  });
+  choice = { message: { content: null }, finish_reason: "length" };
+  usage = {
+    cost: 0.000130214,
+    prompt_tokens: 1041,
+    completion_tokens: 512,
+    completion_tokens_details: { reasoning_tokens: 512 },
+  };
+  const { engine, call, get } = await host();
+  await call("new", live);
+  await call("key", "test-secret-simulated");
+  await call("enable");
+  await call("run");
+  await sleep(60);
+  assert.equal(get().warning, "Reasoning exhausted output");
+  assert.equal(get().live, false);
+  assert.equal(get().running, false);
+  assert.equal(get().bills.length, 1);
+  const trace = await engine.decision(get().bills[0].trace);
+  assert.equal(trace.response, null);
+  assert.equal(trace.usage.cost, usage.cost);
+  assert.equal(trace.usage.reasoning, 512);
+  assert.equal(trace.status, "rejected");
 });
