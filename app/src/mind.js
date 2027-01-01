@@ -81,7 +81,7 @@ export const TOOLS = [
   }),
   fn(
     "computer_read",
-    "Go to the computer and read what is on it. Without a page you read the unread file, if there is one. The help page says what the computer can do.",
+    "Go to the computer and read what is on it. Two can use it at once, each in their own window, and each sees the other's. Without a page you read the unread file, if there is one. The help page says what the computer can do.",
     { page: S("help, files, programs, or the name of a file") },
     [],
   ),
@@ -393,7 +393,7 @@ export class Mind {
             ? "broken"
             : this.computer.unread
               ? `on, the screen says there is one unread file: ${NOTE}`
-              : this.computer.app === "help"
+              : !this.computer.front.length
                 ? `on, the screen reads "${TITLE}"`
                 : "on") +
             (this.computer.dawn && !this.computer.broken
@@ -452,7 +452,7 @@ export class Mind {
     out.push(body.join(", ") + ".");
     if (this.near(w.things.get("computer"), 2) && !this.computer.broken) {
       // The same page again would only crowd out memory.
-      const text = this.computer.text(),
+      const text = this.computer.text(p.id),
         same = text === this.page && --this.fresh > 0;
       if (!same) [this.page, this.fresh] = [text, 8];
       out.push(
@@ -743,8 +743,19 @@ export class Mind {
     if (h > 0.8 || o.size[0] < 0.25) throw Error("you cannot sit on that");
     if (p.seat?.on === o.id) return "you are sitting on it";
     for (const q of w.people.values())
-      if (q !== p && q.seat?.on === o.id && chair)
+      if (q !== p && chair && (q.seat?.on === o.id || q.claim === o.id))
         throw Error(q.id + " is sitting there");
+    // Taken from the first step towards it, or two arrive on one chair.
+    p.claim = o.id;
+    try {
+      return await this.settle(o, chair, h);
+    } finally {
+      p.claim = null;
+    }
+  }
+  async settle(o, chair, h) {
+    const p = this.person,
+      w = this.world;
     if (!(await this.go(o))) return "you cannot get to it";
     const yaw = chair
       ? o.rotation[1] + Math.PI / 2
@@ -767,8 +778,23 @@ export class Mind {
       c = this.computer,
       t = w.things.get("computer");
     if (!t) throw Error("there is no computer any more");
-    if (c.user && c.user !== p.id) throw Error(c.user + " is using it");
-    if (!this.near(t, 1.35) || p.posture === "lying") {
+    const others = [...w.people.values()].filter((q) => q !== p && q.alive),
+      taken = others.some((q) => q.seat?.on === "chair" || q.claim === "chair");
+    // Someone sits there: stand beside them, not in them.
+    if (taken && p.seat?.on !== "chair") {
+      const [x, , z] = t.position,
+        by = [0.95, -0.95]
+          .map((d) => [x - 0.85, z + d])
+          .sort(
+            (a, b) =>
+              Math.hypot(a[0] - p.pos.x, a[1] - p.pos.z) -
+              Math.hypot(b[0] - p.pos.x, b[1] - p.pos.z),
+          );
+      if (!(await p.walk(...by[0], 0.2)) && !this.near(t, 1.6))
+        await p.walk(...by[1], 0.2);
+      await p.face(x, z);
+      if (!this.near(t, 1.7)) return "you cannot get to the computer";
+    } else if (!this.near(t, 1.35) || p.posture === "lying") {
       const chair = w.things.get("chair"),
         free =
           chair &&
@@ -778,15 +804,13 @@ export class Mind {
             chair,
             1.3,
           );
-      if (free && ![...w.people.values()].some((q) => q.seat?.on === "chair"))
-        await this.sit("chair");
+      if (free) await this.sit("chair");
       else if (!(await this.go(t)) && !this.near(t, 1.6))
         return "you cannot get to the computer";
     }
     if (c.broken) throw Error("the screen is broken and dark");
-    if (c.user && c.user !== p.id) throw Error(c.user + " is using it");
     p.look = t;
-    c.user = p.id;
+    c.enter(p.id);
     try {
       await p.pause(0.5);
       switch (action) {
@@ -801,7 +825,7 @@ export class Mind {
             const page = c.page(a.page),
               by = c.by[page];
             return (
-              c.read(page) +
+              c.read(page, p.id) +
               (by
                 ? `. ${by === p.id ? "You wrote this file yourself" : by + " wrote this file"}`
                 : "")
@@ -820,7 +844,7 @@ export class Mind {
       }
       throw Error("nothing happens");
     } finally {
-      c.user = null;
+      c.leave(p.id);
     }
   }
   trim() {

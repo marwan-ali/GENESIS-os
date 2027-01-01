@@ -52,8 +52,12 @@ export function pack({
     computer: {
       files: computer.files,
       by: computer.by,
-      app: computer.app,
-      file: computer.file,
+      front: computer.front,
+      windows: [...computer.windows.values()].map(({ id, app, file }) => ({
+        id,
+        app,
+        file: file in computer.files ? file : null,
+      })),
       unread: computer.unread,
       left: computer.left,
     },
@@ -90,7 +94,10 @@ export function unpack(s, { world, lights, computer, programs, gltf }) {
     world.pose(thing);
     if (repaint) world.paint(thing);
   }
-  Object.assign(computer, s.computer, { dirty: true });
+  const { windows = [], app: _a, file: _f, ...rest } = s.computer;
+  Object.assign(computer, { front: [] }, rest, { dirty: true });
+  for (const v of windows)
+    Object.assign(computer.window(v.id), v.file || v.app !== "editor" ? v : {});
   // A room from before the clock: the file says something new to read.
   if (computer.files[NOTE] !== NOTE_TEXT) computer.renew();
   for (const d of s.people) {

@@ -420,7 +420,9 @@ const suites = {
     );
     await p.click("#deskfiles button:nth-child(2)");
     await p.waitForFunction(() =>
-      /والآخر يجب أن يموت/.test(document.querySelector("#deskcode").innerText),
+      /والآخر يجب أن يموت/.test(
+        document.querySelector("#deskpanes pre").innerText,
+      ),
     );
     await p.screenshot({ path: "artifacts/note.png" });
     await p.click("#deskclose");
@@ -532,6 +534,86 @@ const suites = {
         b.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id),
       );
     }
+    assert.deepEqual(p.errors, []);
+  },
+  // Both at the computer at once, each in their own window.
+  async both() {
+    const p = await s.open(360, 740);
+    await p.click("#script");
+    await p.waitForFunction(() => genesis.minds.length === 2);
+    await p.evaluate(async () => {
+      const { minds, computer: c } = genesis;
+      minds.forEach((m) => (m.gone = true));
+      await new Promise((ok) => setTimeout(ok, 200));
+      for (const m of minds) {
+        await m.person.wake().catch(() => {});
+        m.person.interrupt();
+      }
+      const code = (n) =>
+        `room.light({ color: "${n}" });\n` + `// ${n} line\n`.repeat(45);
+      genesis.out = [];
+      genesis.done = Promise.all(
+        ["red", "blue"].map((n, i) =>
+          minds[i]
+            .act("computer_write", { file: n + ".js", code: code(n) })
+            .then((t) => (genesis.out[i] = t)),
+        ),
+      );
+      while (c.shown.filter((v) => v.typed?.length > 90).length < 2)
+        await new Promise((ok) => setTimeout(ok, 50));
+      genesis.mid = minds.map((m) => m.observe());
+      genesis.canvas = c.canvas.toDataURL();
+    });
+    await p.screenshot({ path: "artifacts/both-room.png" });
+    await p.click("#screen");
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: "artifacts/both.png" });
+    const live = await p.innerText("#desk");
+    await p.setViewportSize({ width: 740, height: 340 });
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: "artifacts/both-wide.png" });
+    const r = await p.evaluate(async () => {
+      await genesis.done;
+      const { minds, computer: c, world: w } = genesis;
+      const near = Math.hypot(
+        minds[0].person.pos.x - minds[1].person.pos.x,
+        minds[0].person.pos.z - minds[1].person.pos.z,
+      );
+      await minds[0].act("computer_read", { page: "help" });
+      const own = minds[0].observe();
+      w.time += 20;
+      await minds[1].act("computer_read", { page: "red.js" });
+      return {
+        near,
+        own,
+        out: genesis.out,
+        mid: genesis.mid,
+        canvas: genesis.canvas,
+        front: c.front,
+        files: Object.keys(c.files),
+        by: c.by,
+      };
+    });
+    (await import("node:fs")).writeFileSync(
+      "artifacts/both-canvas.png",
+      Buffer.from(r.canvas.split(",")[1], "base64"),
+    );
+    assert(
+      r.out.every((t) => /It worked/.test(t)),
+      r.out.join(),
+    );
+    assert(r.by["red.js"] === "blue" && r.by["blue.js"] === "orange");
+    assert(/الأزرق يكتب/.test(live) && /البرتقالي يكتب/.test(live), live);
+    assert(/Your window: editor · red\.js/.test(r.mid[0]), r.mid[0]);
+    assert(
+      /window of orange, who is writing right now: editor · blue\.js/.test(
+        r.mid[0],
+      ),
+    );
+    assert(/Your window: editor · blue\.js/.test(r.mid[1]), r.mid[1]);
+    assert(/Your window: help/.test(r.own), r.own);
+    assert.deepEqual(r.front, ["orange"], "alone again, a full window");
+    assert(r.near > 0.6, "side by side: " + r.near);
     assert.deepEqual(p.errors, []);
   },
   // One dies for the other. The other one is not free either.

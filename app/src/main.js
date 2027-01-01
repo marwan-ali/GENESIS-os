@@ -560,44 +560,59 @@ const STATUS = {
 };
 function drawDesk() {
   const c = computer,
-    file = pinned ?? (c.app === "editor" ? c.file : null),
-    typing = c.typed !== null && file === c.file,
-    run = programs.list.findLast((p) => p.file === file);
-  const body =
-    file !== null
-      ? ((typing ? c.typed : c.files[file]) ?? "")
-      : c.app === "help"
+    name = (v) =>
+      word(v.id) + (v.typed !== null ? " يكتب الآن" : " أمام الحاسوب"),
+    live = c.shown.filter((v) => v.app);
+  // One file when the viewer picked one, else what each of them has open.
+  const panes = pinned
+    ? [{ file: pinned, view: live.find((v) => v.file === pinned) }]
+    : live.length
+      ? live.map((view) => ({ file: view.file, view, app: view.app }))
+      : [{ file: null }];
+  for (const p of panes) {
+    p.typing = !!p.view && p.view.typed !== null;
+    p.run = p.file && programs.list.findLast((r) => r.file === p.file);
+    p.body = p.file
+      ? ((p.typing ? p.view.typed : c.files[p.file]) ?? "")
+      : p.app === "help"
         ? HELP
-        : c.app === "programs"
+        : p.app === "programs"
           ? programs.list
-              .map((p) => `${p.file}: ${STATUS[p.status]}`)
+              .map((r) => `${r.file}: ${STATUS[r.status]}`)
               .join("\n")
-          : c.app === "files"
+          : p.app === "files"
             ? Object.keys(c.files).join("\n")
             : c.unread
               ? "ملف واحد غير مقروء"
               : "";
+  }
+  const busy = live.filter((v) => v.busy);
   const who = c.broken
     ? "الشاشة مكسورة"
-    : c.user
-      ? word(c.user) + (c.typed !== null ? " يكتب الآن" : " أمام الحاسوب")
-      : "لا أحد أمام الحاسوب";
+    : busy.length > 1
+      ? "كلاهما أمام الحاسوب"
+      : busy.length
+        ? name(busy[0])
+        : "لا أحد أمام الحاسوب";
+  $("deskclock").textContent = c.broken ? "" : c.dawn;
   const now = JSON.stringify([
-    file,
-    body.length,
-    typing,
+    panes.map((p) => [
+      p.file,
+      p.app,
+      p.body.length,
+      p.typing,
+      p.view?.busy,
+      p.run?.status,
+      p.run?.log.at(-1),
+    ]),
     who,
     pinned,
-    run?.status,
-    run?.log.at(-1),
     Object.keys(c.files),
     programs.running.length,
-    c.dawn,
   ]);
   if (now === shown) return;
   shown = now;
   $("deskwho").textContent = who;
-  $("deskclock").textContent = c.broken ? "" : c.dawn;
   $("deskfiles").replaceChildren(
     ...[null, ...Object.keys(c.files)].map((f) => {
       const b = document.createElement("button");
@@ -613,28 +628,47 @@ function drawDesk() {
       return b;
     }),
   );
-  const code = $("deskcode"),
-    words = file === null ? c.app !== "help" : file.endsWith(".txt");
-  code.dir = words ? "rtl" : "ltr";
-  code.classList.toggle("words", words);
-  code.textContent = body + (typing ? "▌" : "");
-  if (typing) code.scrollTop = code.scrollHeight;
-  else if (drawDesk.file !== file) code.scrollTop = 0;
-  drawDesk.file = file;
-  $("desklog").hidden = !run || typing;
-  if (run) {
+  const box = $("deskpanes");
+  while (box.children.length > panes.length) box.lastChild.remove();
+  while (box.children.length < panes.length) {
+    const s = document.createElement("section");
+    s.append(
+      document.createElement("h2"),
+      document.createElement("pre"),
+      document.createElement("div"),
+    );
+    box.append(s);
+  }
+  panes.forEach((p, i) => {
+    const [head, code, log] = box.children[i].children,
+      words = p.file ? p.file.endsWith(".txt") : p.app !== "help",
+      key = [p.view?.id, p.app, p.file].join();
+    head.hidden = panes.length < 2;
+    if (p.view) {
+      head.textContent = name(p.view) + (p.file ? " · " + p.file : "");
+      head.style.color = world.people.get(p.view.id)?.color || "";
+    }
+    code.dir = words ? "rtl" : "ltr";
+    code.classList.toggle("words", words);
+    code.textContent = p.body + (p.typing ? "▌" : "");
+    if (p.typing) code.scrollTop = code.scrollHeight;
+    else if (code.dataset.key !== key) code.scrollTop = 0;
+    code.dataset.key = key;
+    log.hidden = !p.run || p.typing;
+    if (!p.run) return;
     const s = document.createElement("b");
-    s.textContent = STATUS[run.status];
-    $("desklog").replaceChildren(
+    s.textContent = STATUS[p.run.status];
+    log.dir = "ltr";
+    log.replaceChildren(
       s,
-      ...run.log.map((l) => {
+      ...p.run.log.map((l) => {
         const e = document.createElement("div");
         e.textContent = l.text;
         if (l.error) e.className = "error";
         return e;
       }),
     );
-  }
+  });
 }
 $("start").onsubmit = (e) => {
   e.preventDefault();
@@ -846,7 +880,7 @@ function frame(now) {
   if (p) p.root.visible = true;
   eye.fov = 74;
   tags(cam, p);
-  $("pip").hidden = !computer.user;
+  $("pip").hidden = !computer.users.length;
 }
 const names = new Map();
 function tags(cam, own) {

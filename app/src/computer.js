@@ -55,11 +55,11 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     };
     this.by = {};
     this.left = null; // seconds until dawn
-    this.app = null;
     this.unread = true;
-    this.file = null;
-    this.typed = null;
-    this.user = null;
+    // One window for each of them, and the ones now on the glass: two people
+    // at it share the screen side by side.
+    this.windows = new Map();
+    this.front = [];
     this.dirty = true;
     world.on((t) => (t === "program" || t === "broken") && (this.dirty = true));
   }
@@ -78,8 +78,37 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     const t = this.world.things.get("computer");
     if (t) t.broken = false;
     this.files[NOTE] = NOTE_TEXT;
-    this.app = null;
+    this.windows.clear();
+    this.front = [];
     this.unread = true;
+    this.dirty = true;
+  }
+  window(id) {
+    if (!this.windows.has(id))
+      this.windows.set(id, { id, app: null, file: null, typed: null, at: 0 });
+    return this.windows.get(id);
+  }
+  get shown() {
+    return this.front.map((id) => this.windows.get(id));
+  }
+  get users() {
+    return this.shown.filter((v) => v.busy).map((v) => v.id);
+  }
+  enter(id) {
+    const now = this.world.time;
+    this.window(id).busy = true;
+    // Whoever was just here keeps their window on the glass.
+    this.front = this.front.filter((o) => {
+      const v = this.windows.get(o);
+      return o === id || v.busy || now - v.at < 12;
+    });
+    if (!this.front.includes(id)) this.front = [...this.front, id].slice(-2);
+    this.dirty = true;
+  }
+  leave(id) {
+    const v = this.window(id);
+    v.busy = false;
+    v.at = this.world.time;
     this.dirty = true;
   }
   get broken() {
@@ -101,27 +130,19 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     if (p.includes("اقرأ") || p.includes("unread")) return NOTE;
     return this.name(v);
   }
-  read(page) {
-    if (APPS.includes(page)) this.open(page);
-    else this.open("editor", page);
+  read(page, id) {
+    if (APPS.includes(page)) this.open(id, page);
+    else this.open(id, "editor", page);
     if (page === NOTE) {
       this.unread = false;
       return "It says: " + this.files[NOTE];
     }
     return "you read it";
   }
-  open(app, file) {
-    const a = String(app || "editor").toLowerCase();
-    if (!APPS.includes(a))
-      throw Error("there is no such app. Icons: " + APPS.join(", "));
-    if (a === "editor") {
-      const f = file || this.file || Object.keys(this.files)[0];
-      if (f && !(f in this.files)) throw Error("there is no file " + f);
-      this.file = f || null;
-    }
-    this.app = a;
+  open(id, app, file = null) {
+    if (file && !(file in this.files)) throw Error("there is no file " + file);
+    Object.assign(this.window(id), { app, file });
     this.dirty = true;
-    return a === "help" ? "the help page is open" : a + " is open";
   }
   async write(file, text, person) {
     file = this.name(file);
@@ -130,16 +151,16 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     if (file === NOTE) throw Error("the file does not let itself be changed");
     if (!(file in this.files) && Object.keys(this.files).length >= 30)
       throw Error("the disk is full");
-    this.app = "editor";
-    this.file = file;
+    const v = this.window(person.id);
+    Object.assign(v, { app: "editor", file });
     let n = 0;
     const speed = Math.max(45, text.length / 14);
-    this.typed = "";
+    v.typed = "";
     try {
       await person.until((dt) => {
         if (this.broken) throw Error("the screen is dead");
         n += speed * dt;
-        this.typed = text.slice(0, n | 0);
+        v.typed = text.slice(0, n | 0);
         this.dirty = true;
         return n >= text.length;
       });
@@ -147,17 +168,16 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
       this.by[file] = person.id;
       this.world.emit("wrote", { by: person.id, file, text });
     } finally {
-      this.typed = null;
+      v.typed = null;
       this.dirty = true;
     }
     return file;
   }
   async run(file, person) {
-    file = this.name(file || this.file);
+    file = this.name(file || this.window(person.id).file);
     if (!(file in this.files)) throw Error("there is no file " + file);
     if (file.endsWith(".txt")) throw Error("it is not a program, only words");
-    this.app = "editor";
-    this.file = file;
+    this.open(person.id, "editor", file);
     this.world.emit("ran", { by: person.id, file });
     const p = await this.programs.start(file, this.files[file], person.id);
     this.dirty = true;
@@ -175,57 +195,60 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     return out.join(" ");
   }
   stop(name) {
-    const p = this.programs.stop(String(name || this.file));
+    const p = this.programs.stop(String(name));
     this.dirty = true;
     return p.file + " " + p.status;
   }
-  delete(file) {
-    if (!(file in this.files)) throw Error("there is no file " + file);
-    delete this.files[file];
-    delete this.by[file];
-    if (this.file === file) this.file = null;
-    this.dirty = true;
-    return file + " is deleted";
-  }
-  // The same content as text, so small letters are never misread.
-  text() {
-    const files = Object.keys(this.files).join(", ") || "no files";
-    const run = this.programs.running.map((p) => p.file).join(", ");
-    let body =
-      (this.unread
-        ? `A window in the middle of the screen: one unread file, ${NOTE}.`
-        : "The desktop.") +
-      ` Icons: ${APPS.join(", ")}. At the edge of the screen: ${TITLE} (see help).`;
-    if (this.app === "help") body = "Window: help\n" + HELP;
-    if (this.app === "files") body = "Window: files\n" + files;
-    if (this.app === "programs")
-      body =
-        "Window: programs\n" +
-        (this.programs.list.map((p) => `${p.file}: ${p.status}`).join("\n") ||
-          "nothing has run");
-    if (this.app === "editor")
-      body =
-        "Window: editor" +
-        (this.file
-          ? ` · ${this.file}${this.by[this.file] ? `, written by ${this.by[this.file]}` : ""}\n${this.typed ?? this.files[this.file] ?? ""}`
-          : "\n(empty, no file open)") +
-        this.console();
+  // The same content as text, so small letters are never misread. Each sees
+  // their own window first, and whatever the other one has open beside it.
+  text(id) {
+    const files = Object.keys(this.files).join(", "),
+      run = this.programs.running.map((p) => p.file).join(", "),
+      own = this.windows.get(id),
+      parts = [];
+    if (own?.app) parts.push("Your window: " + this.content(own));
+    for (const v of this.shown)
+      if (v.id !== id && v.app)
+        parts.push(
+          `The window of ${v.id}${v.typed !== null ? ", who is writing right now" : ""}: ${this.content(v)}`,
+        );
+    if (!parts.length || this.unread)
+      parts.unshift(
+        (this.unread
+          ? `A window in the middle of the screen: one unread file, ${NOTE}.`
+          : "The desktop.") +
+          ` Icons: ${APPS.join(", ")}. At the edge of the screen: ${TITLE} (see help).`,
+      );
     return (
-      body + `\nFiles: ${files}.${run ? " Running now: " + run + "." : ""}`
+      parts.join("\n\n") +
+      `\nFiles: ${files}.${run ? " Running now: " + run + "." : ""}`
     );
   }
-  log() {
-    const p = this.programs.list.findLast((p) => p.file === this.file);
+  content(v) {
+    if (v.app === "help") return "help\n" + HELP;
+    if (v.app === "files")
+      return "files\n" + Object.keys(this.files).join(", ");
+    if (v.app === "programs")
+      return (
+        "programs\n" +
+        (this.programs.list.map((p) => `${p.file}: ${p.status}`).join("\n") ||
+          "nothing has run")
+      );
+    const log = this.log(v.file);
+    return (
+      `editor · ${v.file}${this.by[v.file] ? `, written by ${this.by[v.file]}` : ""}\n` +
+      (v.typed ?? this.files[v.file] ?? "") +
+      (log.length
+        ? "\nConsole:\n" +
+          log.map((x) => (x.error ? "error: " : "") + x.text).join("\n")
+        : "")
+    );
+  }
+  log(file) {
+    const p = this.programs.list.findLast((p) => p.file === file);
     return p
       ? [{ text: "> " + p.file + " " + p.status }, ...p.log.slice(-4)]
       : [];
-  }
-  console() {
-    const l = this.log();
-    return l.length
-      ? "\nConsole:\n" +
-          l.map((x) => (x.error ? "error: " : "") + x.text).join("\n")
-      : "";
   }
   draw(force) {
     const clock = Math.floor(this.world.time);
@@ -266,9 +289,10 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     sky.addColorStop(1, "#87a9a6");
     g.fillStyle = sky;
     g.fillRect(0, 0, W, H);
+    const open = this.shown.filter((v) => v.app);
     APPS.forEach((a, i) => {
       const y = 26 + i * 118,
-        on = this.app === a;
+        on = open.some((v) => v.app === a);
       round(22, y, 76, 76, 16, on ? "#ffffff" : "#ffffffcc");
       g.textAlign = "center";
       say(
@@ -309,7 +333,7 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
       );
       g.textAlign = "left";
     }
-    if (!this.app) {
+    if (!open.length) {
       round(214, 150, 700, 300, 16, "#00000040");
       round(210, 144, 700, 300, 16, "#fbfbfa");
       round(210, 144, 700, 44, [16, 16, 0, 0], "#e6e8e6");
@@ -326,55 +350,69 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
       } else say(TITLE, 560, 310, "#1f2328", "600 22px system-ui, sans-serif");
       g.textAlign = "left";
     }
-    if (this.app) {
-      const x = 124,
+    open.forEach((v, k) => {
+      const two = open.length > 1,
         y = 22,
-        w = W - x - 22,
+        w = two ? 433 : 878,
+        x = 124 + k * (w + 12),
         h = H - 86;
       round(x + 3, y + 6, w, h, 12, "#00000038");
       round(x, y, w, h, 12, "#fbfbfa");
       round(x, y, w, 40, [12, 12, 0, 0], "#e6e8e6");
       const title =
-        this.app === "editor"
-          ? "Editor" + (this.file ? " · " + this.file : "")
-          : this.app[0].toUpperCase() + this.app.slice(1);
-      say(title, x + 18, y + 27, "#1f2328", "600 18px system-ui, sans-serif");
+        v.app === "editor"
+          ? "Editor · " + v.file
+          : v.app[0].toUpperCase() + v.app.slice(1);
+      say(
+        (two ? v.id + " · " : "") + title,
+        x + 18,
+        y + 27,
+        "#1f2328",
+        "600 18px system-ui, sans-serif",
+      );
       say("✕", x + w - 34, y + 27, "#6a7177");
       g.save();
       g.beginPath();
       g.rect(x, y + 40, w, h - 40);
       g.clip();
       const mono = "17px ui-monospace, Menlo, monospace";
-      const lines = (text, top, max, font = mono, lh = 23, cols = 78) => {
+      const lines = (
+        text,
+        top,
+        max,
+        font = mono,
+        lh = 23,
+        cols = two ? 37 : 78,
+      ) => {
         const all = text
           .split("\n")
           .flatMap((l) => l.match(new RegExp(`.{1,${cols}}`, "g")) || [""]);
-        const from = this.typed !== null ? Math.max(0, all.length - max) : 0;
+        const from = v.typed !== null ? Math.max(0, all.length - max) : 0;
         all
           .slice(from, from + max)
           .forEach((l, i) => say(l, x + 20, top + i * lh, "#1f2328", font));
       };
-      if (this.app === "help")
+      if (v.app === "help")
         lines(
           HELP,
           y + 66,
-          27,
-          "15.5px ui-monospace, Menlo, monospace",
-          19.6,
-          96,
+          two ? 32 : 27,
+          `${two ? 11.5 : 15.5}px ui-monospace, Menlo, monospace`,
+          two ? 15.5 : 19.6,
+          two ? 57 : 96,
         );
-      if (this.app === "files") {
+      if (v.app === "files") {
         const names = Object.keys(this.files);
         if (!names.length) say("No files", x + 20, y + 76, "#6a7177");
         names.forEach((n, i) =>
           say(
             "▤  " + n + "   " + this.files[n].length + " letters",
-            x + 20 + (i % 2) * 420,
-            y + 78 + Math.floor(i / 2) * 32,
+            x + 20 + (two ? 0 : (i % 2) * 420),
+            y + 78 + (two ? i * 17 : Math.floor(i / 2) * 32),
           ),
         );
       }
-      if (this.app === "programs") {
+      if (v.app === "programs") {
         if (!this.programs.list.length)
           say("Nothing has run", x + 20, y + 76, "#6a7177");
         this.programs.list
@@ -391,23 +429,20 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
             ),
           );
       }
-      if (this.app === "editor") {
-        const log = this.log(),
+      if (v.app === "editor") {
+        const log = this.log(v.file),
           max = log.length ? 15 : 21;
-        if (this.file)
-          lines(
-            (this.typed ?? this.files[this.file] ?? "") +
-              (this.typed !== null ? "▌" : ""),
-            y + 68,
-            max,
-          );
-        else say("No file open", x + 20, y + 76, "#6a7177");
+        lines(
+          (v.typed ?? this.files[v.file] ?? "") + (v.typed !== null ? "▌" : ""),
+          y + 68,
+          max,
+        );
         if (log.length) {
           g.fillStyle = "#1d2226";
           g.fillRect(x, y + h - 136, w, 136);
           log.forEach((l, i) =>
             say(
-              l.text.slice(0, 84),
+              l.text.slice(0, two ? 38 : 84),
               x + 20,
               y + h - 108 + i * 24,
               l.error ? "#ff9a8a" : "#cfe3da",
@@ -417,7 +452,7 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
         }
       }
       g.restore();
-    }
+    });
     this.texture.needsUpdate = true;
     return true;
   }

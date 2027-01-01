@@ -320,7 +320,38 @@ button:enabled {
   background: #1f2328;
   color: #fff;
 }
-#deskcode {
+#deskpanes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#deskpanes section {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+#deskpanes section + section {
+  border-block-start: 3px solid #2f5d73;
+}
+@media (orientation: landscape) {
+  #deskpanes {
+    flex-direction: row;
+  }
+  #deskpanes section + section {
+    border-block-start: 0;
+    border-inline-start: 3px solid #2f5d73;
+  }
+}
+#deskpanes h2 {
+  margin: 0;
+  padding: 7px 14px;
+  font-size: 14px;
+  background: #1d2226;
+}
+#deskpanes pre {
   flex: 1;
   margin: 0;
   padding: 14px;
@@ -332,12 +363,12 @@ button:enabled {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#deskcode.words {
+#deskpanes pre.words {
   font:
     22px/1.8 system-ui,
     sans-serif;
 }
-#desklog {
+#deskpanes section > div {
   max-height: 32dvh;
   overflow: auto;
   padding: 10px 14px;
@@ -349,7 +380,7 @@ button:enabled {
     monospace;
   overflow-wrap: anywhere;
 }
-#desklog .error {
+#deskpanes .error {
   color: #ff9a8a;
 }
 #start .main {
