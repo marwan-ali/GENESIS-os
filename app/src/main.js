@@ -395,10 +395,11 @@ const host = {
       return setPaused(true);
     }
     const s = e.status;
+    if (s === 401) keep.set("key", null);
     if (s === 401 || s === 402 || s === 403 || s === 404) {
       notice(
         {
-          401: "لا يقبل OpenRouter هذا المفتاح.",
+          401: "لا يقبل OpenRouter هذا المفتاح، فحُذف من الجهاز. أعد تحميل الصفحة وأدخل مفتاحاً آخر.",
           402: "نفد رصيد OpenRouter.",
         }[s] || e.message,
       );
@@ -426,9 +427,13 @@ function begin(provider, count) {
 }
 $("start").onsubmit = (e) => {
   e.preventDefault();
-  const key = $("key").value.trim();
+  const key = keep.get("key") || $("key").value.trim();
   if (!key) return $("key").focus();
   budget = Math.max(0.01, +$("budget").value || 0.25);
+  const stayed = keep.set("key", key);
+  for (const id of ["count", "budget", "model"]) keep.set(id, $(id).value);
+  live = true;
+  if (!stayed) notice("يمنع المتصفح الحفظ، فسيُطلب المفتاح في المرة القادمة.");
   $("cost").hidden = false;
   $("cost").textContent = "$0.000";
   begin(
@@ -471,7 +476,7 @@ $("mute").onclick = () => {
   $("mute").textContent = sound.muted ? "الصوت مطفأ" : "الصوت يعمل";
   $("mute").setAttribute("aria-pressed", sound.muted);
 };
-$("save").onclick = () => {
+function storyText() {
   const lines = story.map(
     (e) =>
       `${time(e.t)}  ${word(e.who)} ${e.kind === "said" ? `يقول: «${e.text}»` : e.kind === "thought" ? `يفكّر: ${e.text}` : e.text}`,
@@ -483,17 +488,64 @@ $("save").onclick = () => {
     "",
     `المدة في الغرفة ${time(world.time)}، والكلفة $${spent.toFixed(4)}. ${$("notice").textContent}`,
   );
+  return [...lines, ...files].join("\n");
+}
+function download(text) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([[...lines, ...files].join("\n")], { type: "text/plain" }),
-  );
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
   a.download = "genesis.txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("save").onclick = () => download(storyText());
+// ---- what this device remembers
+const KEPT = "genesis.";
+const keep = {
+  get(k) {
+    try {
+      return localStorage.getItem(KEPT + k);
+    } catch {
+      return null;
+    }
+  },
+  // Says whether it really stayed: private windows may refuse.
+  set(k, v) {
+    try {
+      if (v === null) localStorage.removeItem(KEPT + k);
+      else localStorage.setItem(KEPT + k, v);
+      return true;
+    } catch {
+      return false;
+    }
+  },
 };
+let live = false,
+  copied = 0;
+function copyStory() {
+  if (!live || story.length === copied) return;
+  if (keep.set("story", storyText())) copied = story.length;
+}
+setInterval(copyStory, 8000);
+addEventListener("pagehide", copyStory);
+function showKept() {
+  const key = keep.get("key");
+  $("kept").hidden = !key;
+  $("ask").hidden = !!key;
+  if (key) $("tail").textContent = "…" + key.slice(-4);
+  $("last").hidden = !keep.get("story");
+}
+$("forget").onclick = () => {
+  keep.set("key", null);
+  showKept();
+  $("key").focus();
+};
+$("last").onclick = () => download(keep.get("story"));
+for (const id of ["count", "budget"]) $(id).value = keep.get(id) || $(id).value;
+showKept();
 // Hidden pages get no frames: stop the minds too, so nothing is spent unseen.
 let auto = false;
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) copyStory();
   if ($("ui").hidden) return;
   if (document.hidden && !paused) {
     auto = true;
@@ -638,6 +690,8 @@ models()
           ),
         ),
       );
+    const was = keep.get("model");
+    if (list.some((m) => m.id === was)) $("model").value = was;
   })
   .catch(() => {});
 new GLTFLoader().load(

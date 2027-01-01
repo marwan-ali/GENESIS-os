@@ -264,6 +264,17 @@ button:enabled {
   color: var(--ink);
   font-size: 16px;
 }
+#kept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 13px;
+  padding-inline-end: 5px;
+  border: 1px solid #7fae8a80;
+  border-radius: 8px;
+  background: var(--panel);
+}
 .pair {
   display: grid;
   grid-template-columns: 1fr 1.5fr;
@@ -280,7 +291,7 @@ button:enabled {
 }
 @media (min-width: 800px) {
   #start {
-    background: linear-gradient(90deg, #0e0f10f0 25%, #0e0f1000 70%);
+    background: linear-gradient(270deg, #0e0f10f0 25%, #0e0f1000 70%);
   }
   #start > div {
     margin: auto 0 auto 6vw;

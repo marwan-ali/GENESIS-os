@@ -1,5 +1,6 @@
 // The whole thing in a real browser, with a stand-in for OpenRouter.
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { start } from "./serve.js";
 const s = await start();
 const json = (r, body, status = 200) =>
@@ -277,10 +278,34 @@ const suites = {
       deeds.every((t) => !/[a-z]/i.test(t)),
       deeds.join(),
     );
-    const kept = await p.evaluate(() =>
-      JSON.stringify({ ...localStorage, ...sessionStorage }),
+    // Leaving and coming back: key, choices and story are still there.
+    await p.reload();
+    await p.waitForSelector("#wake:enabled");
+    assert(await p.isVisible("#kept"));
+    assert(!(await p.isVisible("#key")));
+    assert.match(await p.innerText("#kept"), /محفوظ.*test/);
+    assert.equal(await p.inputValue("#budget"), "0.06");
+    await p.screenshot({ path: "artifacts/kept.png" });
+    const [file] = await Promise.all([
+      p.waitForEvent("download"),
+      p.click("#last"),
+    ]);
+    assert.match(readFileSync(await file.path(), "utf8"), /يقول: «Number/);
+    const before = n;
+    await p.click("#wake");
+    for (let i = 0; i < 60 && n === before; i++) await p.waitForTimeout(250);
+    assert(
+      n > before && seen.at(-1).auth === "Bearer sk-test",
+      "starts without asking",
     );
-    assert(!kept.includes("sk-test"));
+    await p.reload();
+    await p.click("#forget");
+    assert(await p.isVisible("#key"));
+    assert(
+      !(await p.evaluate(() => JSON.stringify({ ...localStorage }))).includes(
+        "sk-test",
+      ),
+    );
     assert.deepEqual(p.errors, []);
   },
   async empty() {
@@ -331,6 +356,10 @@ const suites = {
       { timeout: 25000 },
     );
     assert.equal(await p.textContent("#pause"), "متابعة العرض");
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem("genesis.key")),
+      null,
+    );
   },
 };
 const only = process.argv[2];

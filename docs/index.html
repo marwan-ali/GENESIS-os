@@ -12,8 +12,8 @@
       content="يستيقظون في غرفة، ولا يخبرهم أحد لماذا."
     />
     <title>Genesis</title>
-    <script type="module" crossorigin src="./assets/index-CH92iYz6.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Cmtxzkln.css">
+    <script type="module" crossorigin src="./assets/index-DKYYZscT.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bvx_klF9.css">
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -46,7 +46,13 @@
           يستيقظون في غرفة ولا يعرفون من هم. معهم حاسوب يغيّر الواقع، ومسدس. وأنت
           تشاهد.
         </p>
-        <label
+        <div id="kept" hidden>
+          <span
+            >المفتاح محفوظ على هذا الجهاز <bdi id="tail" dir="ltr"></bdi
+          ></span>
+          <button id="forget" type="button">حذف</button>
+        </div>
+        <label id="ask"
           >مفتاح OpenRouter<input
             id="key"
             type="password"
@@ -77,7 +83,10 @@
         <button id="script" type="button" disabled>
           شاهد مشهداً مكتوباً بلا مفتاح
         </button>
-        <small>يُرسل المفتاح إلى OpenRouter وحده، ويُنسى عند إغلاق الصفحة.</small>
+        <button id="last" type="button" hidden>تنزيل آخر قصة</button>
+        <small
+          >يُحفظ المفتاح في هذا المتصفح فقط، ولا يُرسل إلا إلى OpenRouter.</small
+        >
       </div>
     </form>
   </body>
