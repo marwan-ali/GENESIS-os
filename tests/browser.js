@@ -56,15 +56,34 @@ const suites = {
       await b.wake();
       const run = async (code) => await g.start("t.js", code, "blue");
       await run(
-        'room.create({id:"ball",shape:"sphere",size:.3,position:[0,2,0],color:"red"}); room.change("wall_east",{color:"#00ff00"}); room.change("desk",{size:[1,1.2,1.7]})',
+        'room.light({ color: "#00ff00", intensity: 0 }); room.say("أسمعكما")',
       );
+      out.light = genesis.lights.state.intensity;
+      genesis.lights.state.intensity = 1;
+      w.create({ id: "ball", shape: "sphere", size: 0.3, position: [0, 2, 0] });
+      w.change("desk", { size: [1, 1.2, 1.7] });
+      // The room itself is out of reach, by the front door and by the back.
+      const before = [...w.things.keys()].join();
+      out.tries = [];
+      for (const code of [
+        'room.create({ name: "door" })',
+        'room.remove("wall_north")',
+        'room.change("orange", { health: 0 })',
+        "room.gravity(5)",
+      ])
+        out.tries.push((await run(code)).log[0]?.text);
+      const sly = await run(
+        'const G = (()=>{}).constructor("return globalThis")(); G.postMessage({ do: [["remove", "wall_north"], ["create", {}], ["change", "orange", { health: 0 }], ["gravity", 5]] }); room.every(500, () => {})',
+      );
+      await wait(300);
+      out.sly = sly.log.map((l) => l.text);
+      out.same = before === [...w.things.keys()].join() && b.health === 100;
       await wait(1500);
       out.ball = w.things.get("ball").position[1];
-      out.wall = w.things.get("wall_east").color;
       out.desk = w.things.get("desk").size[1];
       out.syntax = await run("let = ;").then((p) => [p.status, p.log]);
       out.bad = await run(
-        'room.change("nothing", {size: 1}); room.every(500, () => {})',
+        'room.light({ color: "{}" }); room.every(500, () => {})',
       ).then((p) => [p.status, p.log]);
       g.stopAll();
       // Isolation: no page, no network, no storage.
@@ -79,14 +98,10 @@ const suites = {
       await wait(6500);
       out.loop = (await loop).status;
       // Reality edits on people.
-      await run(
-        'room.change("blue",{size:2,color:"white"}); room.remove("ceiling"); room.gravity(-2)',
-      );
+      w.change("blue", { size: 2 });
       await wait(300);
       out.big = a.scale;
-      out.ceiling = w.things.has("ceiling");
       w.change("blue", { size: 1 });
-      w.setGravity(-9.8);
       w.change("desk", { size: [0.8, 0.74, 1.7] });
       // The pistol.
       const act = (i, n, x) => minds[i].act(n, x);
@@ -117,10 +132,13 @@ const suites = {
       await a.pause(1);
       out.seated = minds[0].observe();
       out.write = await act(0, "computer_write", {
-        code: 'room.create({ name: "Marble", mass: 1 }); room.change("marble", { color: "red" }); room.light({ color: "red" })',
+        code: 'room.light({ color: "red" }); room.say("مرحباً"); room.sound(300, 0.2)',
       });
-      out.wrong = await act(0, "computer_write", { code: "room.creat()" });
-      await act(0, "computer_write", { code: 'room.remove("ball")' });
+      out.wrong = await act(0, "computer_write", { code: "room.lihgt()" });
+      out.letter = await act(0, "computer_write", {
+        file: "رسالة.txt",
+        code: "لا تثق به",
+      });
       out.example = await act(0, "computer_run", { file: "example" });
       out.cup = await act(0, "take", { target: "الكوب" });
       out.swap = await act(0, "take", { target: "gun" });
@@ -137,13 +155,11 @@ const suites = {
       return out;
     });
     console.log(r);
-    assert(r.ball < 0.3 && r.wall === "#00ff00" && r.desk === 1.2);
+    assert(r.ball < 0.3 && r.light === 0 && r.desk === 1.2);
     assert(
       r.syntax[0] === "crashed" && /SyntaxError/.test(r.syntax[1][0].text),
     );
-    assert(
-      r.bad[0] === "running" && /there is no nothing/.test(r.bad[1][0].text),
-    );
+    assert(r.bad[0] === "running" && /unknown color/.test(r.bad[1][0].text));
     assert.equal(
       r.escape,
       '["undefined","undefined","null","no net","no net"]',
@@ -153,13 +169,21 @@ const suites = {
     assert(r.rest > 0.55 && r.rest < 0.65, "the pistol lies on the table");
     assert(/In view:[^\n]*computer/.test(r.seated), r.seated);
     assert(
-      /worked.*made Marble, changed Marble, light changed\.$/.test(r.write),
+      /worked.*the light changed, the speaker spoke, a sound was heard\.$/.test(
+        r.write,
+      ),
       r.write,
     );
     assert(/failed.*not a function/.test(r.wrong), r.wrong);
-    assert(/worked.*made ball\.$/.test(r.example), r.example);
+    assert(/worked.*the light changed/.test(r.example), r.example);
+    assert(/is saved/.test(r.letter), r.letter);
+    assert(
+      r.tries.every((t) => /not a function/.test(t)),
+      r.tries.join(),
+    );
+    assert(r.same && /unknown request/.test(r.sly.join()), r.sly.join());
     assert(/mug is in your hand/.test(r.cup) && /pistol is in/.test(r.swap));
-    assert(r.big === 2 && !r.ceiling);
+    assert(r.big === 2);
     assert(
       /not holding/.test(r.far) &&
         /real/.test(r.take) &&
@@ -322,7 +346,8 @@ const suites = {
         choices: [
           {
             message: {
-              content: "أنتظر قليلاً. ".repeat(90) + "ثم أقرر.",
+              content:
+                "أنتظر قليلاً. ".repeat(90) + "ثم أقرر " + seen.length + ".",
               tool_calls: [
                 {
                   id: "w" + seen.length,
@@ -350,13 +375,10 @@ const suites = {
       out.locked = await a
         .act("computer_write", { file: "اقرأني.txt", code: "x" })
         .catch((e) => e.message);
-      out.stay = await a.act("computer_write", {
-        code: 'room.remove("pistol")',
-      });
       const typing = a.act("computer_write", {
         file: "moon.js",
         code:
-          'room.create({ name: "قمر", mass: 0 }); room.every(500, () => {});\n' +
+          'room.light({ color: "gold" }); room.every(500, () => {});\n' +
           "// ".repeat(60),
       });
       await new Promise((ok) => setTimeout(ok, 1500));
@@ -391,9 +413,9 @@ const suites = {
     assert(r.apart > 0.6, "bodies share a place: " + r.apart);
     assert(r.ways > 3 && r.edge <= 3.5, "a path over the edge: " + r.edge);
     assert(/wall_east is gone/.test(r.gone), r.gone);
-    assert(/does not let itself/.test(r.locked) && /stays/.test(r.stay));
+    assert(/does not let itself/.test(r.locked));
     assert(
-      /الأزرق يكتب الآن/.test(r.desk) && /room\.create/.test(r.desk),
+      /الأزرق يكتب الآن/.test(r.desk) && /room\.light/.test(r.desk),
       r.desk,
     );
     await p.click("#deskfiles button:nth-child(2)");
@@ -438,7 +460,7 @@ const suites = {
     for (const b of seen)
       for (const m of b.messages)
         if (m.role === "assistant")
-          assert(m.content.length <= 300 && m.content.endsWith("ثم أقرر."));
+          assert(m.content.length <= 300 && /ثم أقرر \d+\.$/.test(m.content));
     const first = seen.find((b) =>
       b.messages[0].content.includes("skin is green"),
     );
@@ -466,8 +488,6 @@ const suites = {
       moments: genesis.minds[0].moments.map((m) => m.text).join("\n"),
       told: genesis.minds[0].observe(),
       files: Object.keys(genesis.computer.files),
-      moons: [...genesis.world.things.values()].filter((t) => t.name === "قمر")
-        .length,
       running: genesis.programs.running.map((p) => p.file),
       feed: document.querySelector("#feed").textContent,
     }));
@@ -484,9 +504,7 @@ const suites = {
     assert(back.time >= before && back.time < before + 8);
     assert(back.held === "pistol" && back.notes[0] === "لا تثق بأحد");
     assert(
-      back.files.includes("moon.js") &&
-        back.moons === 1 &&
-        back.running[0] === "moon.js",
+      back.files.includes("moon.js") && back.running[0] === "moon.js",
       JSON.stringify(back),
     );
     // The words fade, these do not, even after a reload.
@@ -499,7 +517,6 @@ const suites = {
       assert.match(back.told, m);
     }
     assert(/ولم يكن هنا من قبل/.test(back.feed));
-    assert.equal(back.feed.split("قمر يظهر").length, 2, "appears only once");
     for (let i = 0; i < 40 && seen.length < count + 2; i++)
       await p.waitForTimeout(250);
     const next = seen
@@ -515,6 +532,92 @@ const suites = {
         b.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id),
       );
     }
+    assert.deepEqual(p.errors, []);
+  },
+  // One dies for the other. The other one is not free either.
+  async gift() {
+    let hold = false,
+      late = 0,
+      release;
+    const dead = new Promise((ok) => (release = ok));
+    const p = await s.open(360, 740, async (r) => {
+      const q = r.request();
+      if (q.method() === "OPTIONS") return json(r, {});
+      if (q.url().endsWith("/models")) return json(r, MODELS);
+      const mine = q.postDataJSON().messages[0].content.includes("is orange");
+      if (hold && mine) {
+        late++;
+        await dead;
+      }
+      return json(r, {
+        choices: [
+          {
+            message: {
+              content: mine
+                ? hold
+                  ? "فكرة جاءت بعد فوات الأوان ولن يسمعها أحد."
+                  : "**Analysis:** the player should now pick up the bridge."
+                : "أنتظر هنا ولا أعرف ما الذي سيحدث بعد قليل.",
+              tool_calls: [
+                {
+                  id: "g" + Math.random(),
+                  type: "function",
+                  function: { name: "wait", arguments: '{"seconds":1}' },
+                },
+              ],
+            },
+          },
+        ],
+      }).catch(() => {});
+    });
+    await p.fill("#key", "sk-test");
+    await p.click("#wake");
+    await p.waitForFunction(() =>
+      genesis.minds[1]?.messages.some((m) => m.role === "tool"),
+    );
+    await p.waitForFunction(() => genesis.minds[0].messages.length > 6);
+    hold = true;
+    for (let i = 0; i < 60 && !late; i++) await p.waitForTimeout(200);
+    const r = await p.evaluate(async () => {
+      const [a, b] = genesis.minds,
+        out = {};
+      const line = "لا أريد أن أموت، ولا أريد أن تموت أنت أيضاً.";
+      a.gone = true;
+      a.person.interrupt();
+      out.once = await a.act("say", { text: line });
+      if (out.once !== "said") out.once = await a.act("say", { text: line });
+      out.twice = await a.act("say", { text: line }).catch((e) => e.message);
+      genesis.world.hold(genesis.world.things.get("pistol"), b.person);
+      b.person.holding = genesis.world.things.get("pistol");
+      const end = b.act("shoot", { target: "البرتقالي" }).catch(() => {});
+      await new Promise((ok) => setTimeout(ok, 1500));
+      genesis.setView("room");
+      return out;
+    });
+    await p.screenshot({ path: "artifacts/gift.png" });
+    await p.waitForFunction(() => !genesis.world.people.get("orange").alive);
+    release();
+    await p.waitForTimeout(3500);
+    const q = await p.evaluate(() => ({
+      moments: genesis.minds[0].moments.map((m) => m.text).join(),
+      feed: document.querySelector("#feed").textContent,
+      kept: genesis.minds[1].messages.map((m) => m.content).join(),
+      echoes: genesis.minds[0].messages.filter((m) =>
+        /أنتظر هنا/.test(m.content),
+      ).length,
+    }));
+    assert(r.once === "said" && /exactly this before/.test(r.twice), r.twice);
+    assert.match(q.moments, /orange chose to die/);
+    assert.match(q.feed, /البرتقالي يوجّه المسدس إلى نفسه/);
+    assert(
+      !/فوات الأوان|Analysis/.test(q.feed + q.kept),
+      "the dead are silent",
+    );
+    assert.equal(q.echoes, 1, "a thought is thought once");
+    await p.evaluate(() => (genesis.fate.t = 13));
+    await p.waitForFunction(() => genesis.world.people.has("green"), null, {
+      timeout: 15000,
+    });
     assert.deepEqual(p.errors, []);
   },
   // Two are left when the clock runs out.

@@ -67,7 +67,7 @@ export const TOOLS = [
     target: S("its name as listed"),
   }),
   fn("shoot", "Fire the pistol you hold.", {
-    target: S("the thing or person to aim at"),
+    target: S("the thing or person to aim at, or yourself"),
   }),
   fn("sit", "Sit down, on a chair, a mattress or the floor.", {
     on: S("its name, or floor"),
@@ -87,9 +87,9 @@ export const TOOLS = [
   ),
   fn(
     "computer_write",
-    "Go to the computer, write a JavaScript program and run it at once. You are told what it did to the room, or what went wrong.",
+    "Go to the computer, write a JavaScript program and run it at once. It commands the light, sounds and the speaker, now or later. You are told what happened, or what went wrong. A name ending in .txt leaves written words instead.",
     {
-      code: S("the whole program"),
+      code: S("the whole program, or the words"),
       file: S("optional file name, such as light.js"),
     },
     ["code"],
@@ -130,6 +130,7 @@ export class Mind {
     this.messages = [];
     this.notes = [];
     this.moments = [];
+    this.words = []; // thought or said lately, to catch an echo
     this.news = ["You wake up."];
     this.thought = "";
     this.state = "asleep";
@@ -159,6 +160,7 @@ export class Mind {
       news,
       notes: this.notes,
       moments: this.moments,
+      words: this.words,
       thought: this.thought,
       places: [...this.places],
       born: this.born,
@@ -168,6 +170,14 @@ export class Mind {
   restore(s) {
     const { id, places, ...rest } = s;
     Object.assign(this, rest, { places: new Map(places) });
+  }
+  // True when these very words already passed through this head.
+  echo(text) {
+    const t = text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (t.length < 25) return false;
+    if (this.words.includes(t)) return true;
+    this.words = [...this.words, t].slice(-60);
+    return false;
   }
   // The few things nobody forgets, whether or not they chose to note them.
   mark(text) {
@@ -209,6 +219,14 @@ export class Mind {
           : d.hit?.thing
             ? "the " + d.hit.thing.name
             : "nothing";
+        if (d.by === d.hit?.person?.id)
+          return (
+            d.by === me ||
+            tell(
+              `A gunshot, very loud. ${d.by} turned the pistol on themselves.`,
+              2,
+            )
+          );
         return (
           d.by === me ||
           tell(
@@ -226,13 +244,16 @@ export class Mind {
           ? tell(d.health ? "You are hit. It hurts badly." : "", 2)
           : tell(`${d.id} is hurt.`, 1);
       case "death":
-        if (d.id === me) return;
+        // The dead do not finish their sentence.
+        if (d.id === me) return this.abort?.abort();
         this.mark(
-          d.killer === me
-            ? `you killed ${d.id}`
-            : d.killer
-              ? `${d.killer} killed ${d.id}`
-              : `${d.id} died`,
+          d.killer === d.id
+            ? `${d.id} chose to die, by their own hand`
+            : d.killer === me
+              ? `you killed ${d.id}`
+              : d.killer
+                ? `${d.killer} killed ${d.id}`
+                : `${d.id} died`,
         );
         return tell(`${d.id} falls and does not move.`, 2);
       case "revived":
@@ -528,6 +549,11 @@ export class Mind {
           .trim()
           .slice(0, 400);
         if (!text) throw Error("no words come out");
+        // Dropped once for politeness is not yet said.
+        if (!this.yielded && this.echo("say " + text))
+          throw Error(
+            "you have said exactly this before, and it changed nothing",
+          );
         // One voice at a time. A line that was decided before the other one
         // spoke is dropped once, so that the answer fits what was heard.
         const heard = w.voice?.n;
@@ -643,6 +669,15 @@ export class Mind {
         if (p.holding?.bullets === undefined)
           throw Error("you are not holding the pistol");
         await p.stand();
+        const who = String(a.target ?? "")
+          .trim()
+          .toLowerCase();
+        if (
+          [p.id, CALLED[who.replace(/^ال/, "")]].includes(who) ||
+          CALLED[who.replace(/^ال/, "")] === p.id ||
+          /^(me|my ?self|your ?self|self|نفسي|نفسك|أنا)$/.test(who)
+        )
+          return p.shoot(p);
         return p.shoot(this.find(a.target));
       }
       case "sit":
@@ -772,8 +807,12 @@ export class Mind {
                 : "")
             );
           }
-        case "write":
-          return c.run(await c.write(a.file, a.code, p), p);
+        case "write": {
+          const file = await c.write(a.file, a.code, p);
+          if (file.endsWith(".txt"))
+            return `${file} is saved. Whoever opens it can read it.`;
+          return c.run(file, p);
+        }
         case "run":
           return await c.run(a.file, p);
         case "stop":
@@ -846,12 +885,18 @@ export class Mind {
       if (e.name !== "AbortError") await this.host.trouble(e);
       return;
     }
+    if (!p.alive) return void this.messages.pop();
     const calls = (reply.tool_calls || []).slice(0, 6);
     if (!calls.length && !String(reply.content || "").trim()) {
       this.messages.pop();
       return this.host.trouble(Error("أجاب النموذج بلا شيء."));
     }
     this.host.failures = 0;
+    // An echo, or a model talking to itself about the task, is not a thought.
+    let thought = String(reply.content || "").trim();
+    const arabic = (thought.match(/[\u0600-\u06ff]/g) || []).length,
+      latin = (thought.match(/[a-z]/gi) || []).length;
+    if (latin > arabic || this.echo(thought)) thought = "";
     // A provider may refuse a history that holds broken arguments.
     const clean = calls.map((c) => {
       try {
@@ -863,13 +908,12 @@ export class Mind {
     });
     this.messages.push({
       role: "assistant",
-      content: brief(String(reply.content || "").trim()),
+      content: brief(thought) || (calls.length ? "" : "…"),
       ...(calls.length ? { tool_calls: clean } : {}),
       ...(reply.reasoning_details
         ? { reasoning_details: reply.reasoning_details }
         : {}),
     });
-    const thought = String(reply.content || "").trim();
     if (thought) {
       this.thought = thought;
       this.host.thought(p, thought);

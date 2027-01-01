@@ -1,9 +1,15 @@
 // Runs the JavaScript residents write. Each program is a worker inside a frame
-// with no origin, no network and no storage: it can touch the room, never the
-// page or the viewer's key.
+// with no origin, no network and no storage. It commands the light and the
+// voice of the room. The room, its things and its people are out of its reach:
+// whoever can build a way out never faces the other one.
 import source from "./program-worker.js?raw";
 const MAX = 8,
-  RATE = 240; // commands a second
+  RATE = 240, // commands a second
+  DID = {
+    light: "the light changed",
+    sound: "a sound was heard",
+    say: "the speaker spoke",
+  };
 export class Programs {
   constructor(world, host) {
     this.world = world;
@@ -39,7 +45,7 @@ export class Programs {
   get running() {
     return this.list.filter((p) => p.status === "running");
   }
-  async start(file, code, by, quiet) {
+  async start(file, code, by) {
     await this.ready;
     for (const p of this.running) if (p.file === file) this.stop(p.id);
     if (this.running.length >= MAX)
@@ -49,7 +55,6 @@ export class Programs {
       file,
       by,
       code,
-      quiet,
       status: "running",
       log: [],
       effects: [],
@@ -68,7 +73,6 @@ export class Programs {
       p.settled = ok;
       setTimeout(ok, 700);
     });
-    p.quiet = false;
     return p;
   }
   stop(id, status = "stopped") {
@@ -115,12 +119,8 @@ export class Programs {
           break;
         }
         try {
-          const real = this.world.resolve(c[1]),
-            id = this.exec(c, p),
-            what = { create: "made", change: "changed", remove: "removed" }[
-              c[0]
-            ],
-            line = what ? `${what} ${id || real}` : c[0] + " changed";
+          this.exec(c, p);
+          const line = DID[c[0]];
           if (p.effects.length < 8 && !p.effects.includes(line))
             p.effects.push(line);
         } catch (e) {
@@ -130,20 +130,7 @@ export class Programs {
       }
   }
   exec([op, a, b], p) {
-    const w = this.world;
     switch (op) {
-      case "create": {
-        // After a reload its things come back, they do not appear anew.
-        const id = w.create(a, p.quiet);
-        w.things.get(id).by = p.file;
-        return id;
-      }
-      case "change":
-        return w.change(String(a), b);
-      case "remove":
-        return w.remove(String(a));
-      case "gravity":
-        return w.setGravity(a);
       case "light":
         return this.host.light(a || {});
       case "sound":

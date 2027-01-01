@@ -92,6 +92,7 @@ const DEEDS = [
   [/^breaks$/, "ينكسر"],
   [/^is whole again$/, "يعود سليماً"],
   [/^fires at nothing$/, "يطلق النار في الفراغ"],
+  [/^fires at themselves$/, "يوجّه المسدس إلى نفسه ويطلق"],
   [/^walks to (.+)$/, "يمشي نحو $1"],
   [/^touches (.+)$/, "يلمس $1"],
   [/^picks up the (.+)$/, "يلتقط $1"],

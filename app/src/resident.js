@@ -357,23 +357,28 @@ export class Resident {
   async shoot(target) {
     const gun = this.holding,
       w = this.world;
+    const self = target === this;
     const point = () =>
-      target.pos
-        ? target.pos
-            .clone()
-            .add(
-              new THREE.Vector3(
-                0,
-                (target.posture === "lying" ? 0.2 : 0.95) * target.scale,
-                0,
-              ),
-            )
-        : target.isVector3
-          ? target
-          : new THREE.Vector3(...target.position);
-    this.look = target;
-    await this.face(point().x, point().z);
+      self
+        ? this.eye().add(new THREE.Vector3(0, 0.12 * this.scale, 0))
+        : target.pos
+          ? target.pos
+              .clone()
+              .add(
+                new THREE.Vector3(
+                  0,
+                  (target.posture === "lying" ? 0.2 : 0.95) * target.scale,
+                  0,
+                ),
+              )
+          : target.isVector3
+            ? target
+            : new THREE.Vector3(...target.position);
+    this.look = self ? null : target;
+    if (!self) await this.face(point().x, point().z);
     this.aim = point();
+    // Long enough for the other one to speak.
+    if (self) await this.pause(1.6);
     await this.until(() => {
       this.aim = point();
       return this.armed > 0.97;
@@ -392,8 +397,11 @@ export class Resident {
     dir.x += (Math.random() - 0.5) * 0.05;
     dir.y += (Math.random() - 0.5) * 0.04;
     dir.z += (Math.random() - 0.5) * 0.05;
-    const hit = w.trace(from, dir.normalize(), this);
+    const hit = self
+      ? { person: this, point: this.eye() }
+      : w.trace(from, dir.normalize(), this);
     w.emit("shot", { by: this.id, from, dir, hit });
+    if (self) return "";
     this.kick = 1;
     await this.pause(0.55);
     this.aim = null;

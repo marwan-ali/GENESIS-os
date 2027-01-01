@@ -5,9 +5,7 @@
     handlers = {},
     later = self.setTimeout.bind(self);
   let snap,
-    timers = 0,
-    made = 0,
-    prefix = "x";
+    timers = 0;
   const flush = () => queue.length && post({ do: queue.splice(0) });
   const send = (...c) => {
     queue.push(c);
@@ -35,34 +33,6 @@
     get time() {
       return snap.time;
     },
-    create(spec = {}) {
-      const s = copy(spec);
-      // A given name is the easiest thing to call it by later.
-      const name = s.name && String(s.name).slice(0, 40);
-      s.id ??=
-        name && !snap.things[name] && !snap.people[name]
-          ? name
-          : prefix + "_" + ++made;
-      send("create", s);
-      snap.things[s.id] = {
-        position: [0, 1.5, 0],
-        rotation: [0, 0, 0],
-        size: [0.4, 0.4, 0.4],
-        ...s,
-      };
-      return s.id;
-    },
-    change(id, patch) {
-      const p = copy(patch);
-      send("change", id, p);
-      const t = snap.things[id] || snap.people[id];
-      if (t) Object.assign(t, p);
-    },
-    remove(id) {
-      send("remove", id);
-      delete snap.things[id];
-    },
-    gravity: (g) => send("gravity", g),
     light: (o) => send("light", copy(o)),
     sound: (hz, s) => send("sound", hz, s),
     say: (t) => send("say", String(t)),
@@ -97,7 +67,6 @@
       return (handlers[data.event] || []).forEach((f) => guard(f, data.data));
     if (data.code === undefined || snap) return;
     snap = data.snap;
-    prefix = data.id.replace("program", "made");
     const AsyncFunction = (async () => {}).constructor;
     const tick = (f, ms, ...a) => room.after(ms, () => f(...a));
     let run;

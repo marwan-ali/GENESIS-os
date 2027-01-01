@@ -28,6 +28,7 @@ const said = [
   "fires at the wall",
   "fires at nothing",
   "fires at blue",
+  "fires at themselves",
   "falls and does not move",
   "opens their eyes again",
   "appears",

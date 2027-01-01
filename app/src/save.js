@@ -34,7 +34,6 @@ export function pack({
       broken: t.broken,
       text: t.text,
       built: t.built,
-      by: t.by,
     })),
     people: [...world.people.values()].map((p) => ({
       id: p.id,
@@ -77,11 +76,7 @@ export function unpack(s, { world, lights, computer, programs, gltf }) {
   world.time = s.time;
   world.setGravity(s.gravity);
   Object.assign(lights.state, s.light);
-  // A program that was running starts again and makes its own things again.
-  const again = new Set(s.running.map((p) => p.file)),
-    kept = new Map(
-      s.things.filter((t) => !again.has(t.by)).map((t) => [t.id, t]),
-    );
+  const kept = new Map(s.things.map((t) => [t.id, t]));
   for (const t of [...world.things.values()])
     if (!kept.has(t.id)) world.drop(t);
   for (const t of kept.values()) {
@@ -109,5 +104,5 @@ export function unpack(s, { world, lights, computer, programs, gltf }) {
     }
   }
   for (const p of s.running)
-    programs.start(p.file, p.code, p.by, true).catch(() => {});
+    programs.start(p.file, p.code, p.by).catch(() => {});
 }

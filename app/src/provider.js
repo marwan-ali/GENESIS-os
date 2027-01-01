@@ -89,20 +89,20 @@ const SCENES = [
     [
       "يقول إن الغرفة تصغي إلى ما يُكتب هنا.",
       act("computer_write", {
-        file: "moon.js",
+        file: "pulse.js",
         code: `// هل تصغي؟
-const id = room.create({ shape: "sphere", size: 0.5, position: [0, 1.3, 0], color: "#ffd27a", glow: 1.4, mass: 0, name: "قمر صغير" });
-room.every(50, () => {
-  const a = room.time;
-  room.change(id, { position: [Math.cos(a) * 1.3, 1.5 + Math.sin(a * 2) * 0.2, Math.sin(a) * 1.3] });
+room.say("أسمعكما");
+room.every(700, () => {
+  const a = Math.sin(room.time) * 0.5 + 0.5;
+  room.light({ color: "#ffb36a", intensity: 0.4 + a });
 });
-console.log("made", id);`,
+console.log("يصغي");`,
       }),
     ],
     [
       "لقد أصغت.",
       act("stand"),
-      act("say", { text: "كتبتُه، وها هو هنا." }),
+      act("say", { text: "كتبتُه، والضوء يطيعه." }),
       act("wait", { seconds: 6 }),
     ],
     [
@@ -138,7 +138,7 @@ console.log("made", id);`,
       act("put_down", { on: "table" }),
     ],
     [
-      "ضوءٌ يدور حولنا.",
+      "الضوء يتنفّس.",
       act("look_at", { target: "computer" }),
       act("say", { text: "ماذا فعلت؟" }),
       act("gesture", { kind: "shake" }),

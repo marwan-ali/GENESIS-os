@@ -171,7 +171,7 @@ export class World {
       }
     });
   }
-  create(spec, quiet) {
+  create(spec) {
     if (!spec || typeof spec !== "object") throw Error("create needs {…}");
     if (this.things.size >= LIMIT) throw Error("the room cannot hold more");
     const shape = spec.shape ?? "box";
@@ -198,7 +198,7 @@ export class World {
       text: spec.text == null ? undefined : String(spec.text).slice(0, 80),
     });
     if (spec.glow) this.change(id, { glow: spec.glow });
-    if (!quiet) this.emit("appeared", { id, name: t.name });
+    this.emit("appeared", { id, name: t.name });
     return id;
   }
   // "the Mug" and "mug" are the same thing to whoever writes.

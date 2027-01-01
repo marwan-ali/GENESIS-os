@@ -154,7 +154,7 @@ world.on((type, d) => {
         "did",
         d.by,
         "fires at " +
-          (hit?.person?.id ||
+          ((hit?.person?.id === d.by ? "themselves" : hit?.person?.id) ||
             (hit?.thing ? "the " + hit.thing.name : "nothing")),
       );
       if (hit?.person) {
@@ -935,6 +935,7 @@ window.genesis = {
   begin,
   setView,
   fate,
+  lights,
   eyes,
   THREE,
 };

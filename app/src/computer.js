@@ -3,30 +3,26 @@
 import * as THREE from "three";
 const W = 1024,
   H = 640;
-export const TITLE = "THIS COMPUTER CHANGES THE ROOM YOU ARE IN";
+export const TITLE =
+  "THIS COMPUTER COMMANDS THE LIGHT AND THE VOICE OF THE ROOM";
 export const HELP = `${TITLE}
-Write JavaScript, run it, and it happens around you. For example:
+Write JavaScript, run it, and it happens around you.
 
-room.create({ shape: "sphere", position: [0, 1.5, 0], color: "gold" })
-room.change("mug", { size: 1 })
 room.light({ color: "red" })
-room.remove("wall_north")
+room.light({ intensity: 0 })     0 is darkness, 1 is as it was
+room.sound(440, 0.3)             hertz, seconds
+room.say("text")                 the speaker says it aloud
 
-room.create({ id, name, shape, size, position, color, glow, mass, text })
-   shape: "box" "sphere" "cylinder" "cone" "torus" "text"
-   size: number or [x, y, z] in metres     mass: 0 floats in place
-room.change(name, { position, rotation, size, color, glow, mass, push })
-   works on people too: position, size, color, health
-   pistol: bullets     a broken thing: broken: false
-room.remove(name)
-room.gravity(-9.8)     room.light({ color, intensity })
-room.sound(440, 0.3)   room.say("text")
-room.things()   room.people()   room.get(name)   console.log(...)
-room.every(ms, fn)   room.after(ms, fn)
+It can wait, repeat, or answer what happens:
+room.after(ms, fn)     room.every(ms, fn)
 room.on("shot" | "speech" | "touch" | "death", fn)
 
-[0, 0, 0] is the middle of the floor. y is up.
-The floor is 7 x 6 m and the ceiling is at 2.9 m.`;
+It knows who is here and where everything is:
+room.people()   room.things()   room.get(name)   room.time
+console.log(...)
+
+A file whose name ends in .txt is only words, for whoever reads it.
+The room, the things and the people in it cannot be changed from here.`;
 // The one thing they are told. It is not true: whoever is left alone is not
 // let out, someone new wakes up instead.
 export const NOTE = "اقرأني.txt";
@@ -53,8 +49,9 @@ export class Computer {
     this.texture.anisotropy = 4;
     this.files = {
       [NOTE]: NOTE_TEXT,
-      "example.js": `// A golden ball appears in the middle of the room.
-room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], color: "gold" });`,
+      "example.js": `// The light turns red for three seconds.
+room.light({ color: "red" });
+room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     };
     this.by = {};
     this.left = null; // seconds until dawn
