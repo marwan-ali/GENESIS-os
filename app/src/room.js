@@ -395,11 +395,12 @@ export function furnish(world, screen) {
   {
     const g = group();
     part(g, new THREE.CylinderGeometry(0.006, 0.006, 0.55, 8), steel, 0, 0.3);
-    part(
+    const shade = part(
       g,
       new THREE.CylinderGeometry(0.05, 0.21, 0.16, 32, 1, true),
       mat({ color: "#31403a", roughness: 0.6, side: THREE.DoubleSide }),
     );
+    shade.castShadow = false;
     const bulb = mat(
       { color: "#ffe2b0", emissive: "#ffcf8a", emissiveIntensity: 4 },
       false,

@@ -107,17 +107,22 @@ const suites = {
       w.change("pistol", { bullets: 3 });
       await act(0, "walk_to", { target: "chair" });
       out.screen = [await act(0, "shoot", { target: "computer" }), c.broken];
-      out.use = await act(0, "use_computer", { action: "open" }).catch(
+      out.use = await act(0, "computer_read", { page: "help" }).catch(
         (e) => e.message,
       );
       w.change("computer", { broken: false });
-      out.useAgain = await act(0, "use_computer", {
-        action: "open",
-        app: "help",
-      });
+      out.useAgain = await act(0, "computer_read", { page: "help" });
       await act(0, "sit", { on: "chair" });
       await a.pause(1);
       out.seated = minds[0].observe();
+      out.write = await act(0, "computer_write", {
+        code: 'room.create({ name: "Marble", mass: 1 }); room.change("marble", { color: "red" }); room.light({ color: "red" })',
+      });
+      out.wrong = await act(0, "computer_write", { code: "room.creat()" });
+      await act(0, "computer_write", { code: 'room.remove("ball")' });
+      out.example = await act(0, "computer_run", { file: "example" });
+      out.cup = await act(0, "take", { target: "the cup" });
+      out.swap = await act(0, "take", { target: "gun" });
       // Places stay known after turning away.
       await act(0, "walk_to", { target: "table" });
       await act(0, "put_down", { on: "table" });
@@ -146,6 +151,13 @@ const suites = {
     assert(/Out of view[^\n]*table, [\d.]+ m behind/.test(r.memory), r.memory);
     assert(r.rest > 0.55 && r.rest < 0.65, "the pistol lies on the table");
     assert(/In view:[^\n]*computer/.test(r.seated), r.seated);
+    assert(
+      /worked.*made Marble, changed Marble, light changed\.$/.test(r.write),
+      r.write,
+    );
+    assert(/failed.*not a function/.test(r.wrong), r.wrong);
+    assert(/worked.*made ball\.$/.test(r.example), r.example);
+    assert(/mug is in your hand/.test(r.cup) && /pistol is in/.test(r.swap));
     assert(r.big === 2 && !r.ceiling);
     assert(
       /not holding/.test(r.far) &&
@@ -160,7 +172,7 @@ const suites = {
       /clicks/.test(r.empty) &&
         r.screen[1] &&
         /broken/.test(r.use) &&
-        /help/.test(r.useAgain) &&
+        /read/.test(r.useAgain) &&
         r.revived,
     );
     assert.deepEqual(p.errors, []);

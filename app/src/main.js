@@ -87,27 +87,41 @@ const story = [],
     Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function record(kind, who, text) {
   story.push({ t: world.time, kind, who, text });
-  if (kind === "thought") return;
   const li = document.createElement("li");
   li.className = kind;
   const b = document.createElement("b");
   b.textContent = who;
   b.style.color = world.people.get(who)?.color || "";
-  li.append(b, kind === "said" ? ": " + text : " " + text);
+  li.append(b, { said: ": ", thought: " thinks: " }[kind] || " ", text);
   const feed = $("feed"),
     low = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
   feed.append(li);
-  while (feed.children.length > 120) feed.firstChild.remove();
+  while (feed.children.length > 400) feed.firstChild.remove();
   if (low) feed.scrollTop = feed.scrollHeight;
+  if (kind === "did") tell(who, { did: text });
 }
-const bubbles = new Map();
-function bubble(id, text) {
-  bubbles.get(id)?.el.remove();
-  const el = document.createElement("div");
-  el.textContent = text;
-  el.hidden = true;
-  $("bubbles").append(el);
-  bubbles.set(id, { el, until: world.time + 2 + text.length / 14 });
+// The caption holds one moment at a time: who, what they think, say or do.
+const caption = { until: 0 },
+  focus = { id: null, until: 0 };
+function tell(who, { said, did, length = 2.5 }) {
+  const p = world.people.get(who);
+  if (p && did) p.doing = { text: did, until: world.time + 3.5 };
+  if (!said && world.time < caption.until) return;
+  const thought = p?.lately;
+  if (p) p.lately = null;
+  Object.assign(caption, { who, said, did, thought });
+  caption.until = world.time + (said ? length : 1.2);
+  if (p) Object.assign(focus, { id: who, until: world.time + length });
+  const name = document.createElement("b");
+  name.textContent = who;
+  name.style.color = p ? p.color : "";
+  const line = document.createElement("p");
+  line.className = said ? "said" : "did";
+  line.append(name, " ", said || did);
+  const head = document.createElement("p");
+  head.className = "thought";
+  head.textContent = thought || "";
+  $("caption").replaceChildren(...(thought ? [head] : []), line);
 }
 const holes = [];
 const holeGeo = new THREE.CircleGeometry(0.014, 12),
@@ -121,10 +135,11 @@ world.on((type, d) => {
   switch (type) {
     case "said":
       record("said", d.by, d.text);
-      bubble(d.by, d.text);
+      tell(d.by, { said: d.text, length: d.length });
       return sound.voice(d.text, CAST.find((c) => c.id === d.by).pitch);
     case "speaker":
       record("said", "computer", d.text);
+      tell("computer", { said: d.text, length: 1.5 + d.text.length / 15 });
       return sound.voice(d.text, 0.4);
     case "did":
       return record("did", d.by, d.text);
@@ -239,10 +254,12 @@ function look({ p, ok }) {
   ok(p.seen);
 }
 // ---- watching
-let view = "room";
+let view = "follow";
 function setView(v) {
   view = v;
-  orbit.enabled = v === "room";
+  orbit.enabled = v === "room" || v === "follow";
+  camera.fov = 45;
+  camera.updateProjectionMatrix();
   if (v === "room") home();
   refresh();
 }
@@ -257,19 +274,66 @@ function home() {
   orbit.target.set(tall ? 0.1 : 0.9, tall ? -1.3 : 0.6, 0.1);
   camera.updateProjectionMatrix();
 }
+// Dragging while following hands the camera over, right where it is.
+orbit.addEventListener("start", () => {
+  if (view !== "follow") return;
+  view = "room";
+  refresh();
+});
+// Keeps whoever speaks or acts in the frame, with whoever is close to them.
+const want = new THREE.Vector3(),
+  from = new THREE.Vector3();
+function follow(dt) {
+  const all = [...world.people.values()];
+  const p = world.people.get(focus.id) || all[0];
+  if (!p) return orbit.update();
+  const other = all
+    .filter((q) => q !== p && q.pos.distanceTo(p.pos) < 3.6)
+    .sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0];
+  want.copy(p.pos);
+  let size = 2.9 + Math.max(0, p.scale - 1) * 2;
+  if (other) {
+    want.lerp(other.pos, 0.45);
+    size += other.pos.distanceTo(p.pos) * 0.75;
+  }
+  const tall = Math.min(1.75, Math.max(1, 0.85 / camera.aspect));
+  want.y += tall > 1 ? 0.45 : 0.75;
+  from
+    .set(-0.62, 0.62, 0.72)
+    .multiplyScalar(size * tall)
+    .add(want);
+  const k = 1 - Math.exp(-dt * 2.2);
+  orbit.target.lerp(want, k);
+  camera.position.lerp(from, k);
+  camera.lookAt(orbit.target);
+}
 let minds = [];
 const DOING = {
   thinking: "thinking",
   dead: "dead",
   waking: "waking up",
   asleep: "asleep",
-  say: "speaking",
+  say: "about to speak",
+  take: "picking something up",
+  put_down: "putting it down",
+  shoot: "aiming",
+  throw: "throwing",
+  give: "giving",
+  sit: "sitting down",
+  remember: "thinking",
   wait: "waiting",
-  use_computer: "at the computer",
+  computer_read: "reading the computer",
+  computer_write: "writing a program",
+  computer_run: "at the computer",
+  computer_stop: "at the computer",
+  look_at: "looking",
+  walk_to: "walking",
+  walk: "walking",
 };
 function refresh() {
   const nav = $("views"),
     list = [
+      ["follow", "Follow"],
       ["room", "Room"],
       ...[...world.people.values()].map((p) => [p.id, p.id]),
       ["screen", "Screen"],
@@ -339,6 +403,7 @@ const host = {
     });
   },
   thought(p, text) {
+    p.lately = text;
     record("thought", p.id, text);
   },
   failures: 0,
@@ -404,6 +469,14 @@ $("start").onsubmit = (e) => {
     +$("count").value,
   );
 };
+$("story").onclick = () => {
+  const open = $("feed").hidden;
+  $("feed").hidden = !open;
+  $("story").setAttribute("aria-pressed", open);
+  $("feed").scrollTop = $("feed").scrollHeight;
+};
+$("pip").append(computer.canvas);
+$("pip").onclick = () => setView("screen");
 $("script").onclick = () => begin(new Script(), +$("count").value);
 $("pause").onclick = () => {
   if (paused) {
@@ -514,40 +587,53 @@ function frame(now) {
       camera.lookAt(c.position[0], c.position[1] + 0.05, c.position[2]);
       camera.updateProjectionMatrix();
     }
-  } else orbit.update();
+  } else if (view === "follow" && world.people.size) follow(dt);
+  else orbit.update();
   renderer.render(scene, cam);
   if (p) p.root.visible = true;
   eye.fov = 74;
+  tags(cam, p);
+  $("pip").hidden = !computer.user || view === "screen";
+}
+const names = new Map();
+function tags(cam, own) {
   const taken = [];
-  for (const [id, b] of bubbles) {
-    const q = world.people.get(id);
-    if (world.time > b.until || !q) {
-      b.el.remove();
-      bubbles.delete(id);
-      continue;
+  for (const q of world.people.values()) {
+    let el = names.get(q.id);
+    if (!el) {
+      names.set(q.id, (el = document.createElement("div")));
+      el.append(document.createElement("b"), document.createElement("span"));
+      el.firstChild.textContent = q.id[0].toUpperCase() + q.id.slice(1);
+      $("tags").append(el);
     }
     point
       .copy(q.pos)
-      .setY(q.pos.y + (q.posture === "standing" ? 1.78 : 1.3) * q.scale)
+      .setY(q.pos.y + (q.posture === "standing" ? 1.78 : 1.35) * q.scale)
       .project(cam);
-    b.el.hidden = p === q || view === "screen" || point.z > 1;
-    if (b.el.hidden) continue;
-    const h = b.el.offsetHeight,
-      w = b.el.offsetWidth,
+    el.hidden = q === own || view === "screen" || point.z > 1;
+    if (el.hidden) continue;
+    const m = minds.find((m) => m.person === q),
+      text = !q.alive
+        ? "dead"
+        : q.doing?.until > world.time
+          ? q.doing.text
+          : q.talk > 0
+            ? "speaking"
+            : DOING[m?.state] || m?.state.replace(/_/g, " ") || "";
+    el.firstChild.style.color = q.color;
+    if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
+    const h = el.offsetHeight,
+      w = el.offsetWidth,
       x = Math.max(
         8,
         Math.min(innerWidth - w - 8, ((point.x + 1) / 2) * innerWidth - w / 2),
       );
-    let y = Math.max(62, ((1 - point.y) / 2) * innerHeight - b.el.offsetHeight);
+    let y = Math.max(62, ((1 - point.y) / 2) * innerHeight - h);
     for (const o of taken)
-      if (
-        Math.abs(o.x - x) < Math.max(o.w, w) &&
-        y < o.y + o.h + 4 &&
-        y + h + 4 > o.y
-      )
-        y = o.y - h - 4;
+      if (x < o.x + o.w && x + w > o.x && y < o.y + o.h + 3 && y + h + 3 > o.y)
+        y = o.y - h - 3;
     taken.push({ x, y, w, h });
-    b.el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.transform = `translate(${x}px, ${y}px)`;
   }
 }
 resize();

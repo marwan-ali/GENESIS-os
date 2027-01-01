@@ -249,7 +249,7 @@ export class Resident {
   }
   // ---- hands
   reach() {
-    return 1.15 * Math.max(1, this.scale);
+    return 1.5 * Math.max(1, this.scale);
   }
   async take(t) {
     const r = this.reach();

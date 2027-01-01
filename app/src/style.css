@@ -98,25 +98,72 @@ button:enabled {
 }
 #feed {
   margin: 0;
-  padding: 0 4px;
+  padding: 10px 13px;
   list-style: none;
-  max-height: 23dvh;
+  max-height: 46dvh;
   overflow-y: auto;
-  scrollbar-width: none;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 8px #000;
-  mask-image: linear-gradient(transparent, #000 26px);
+  border-radius: 8px;
+  background: var(--panel);
 }
 #feed li {
-  padding: 2px 0;
+  padding: 3px 0;
   overflow-wrap: anywhere;
 }
-#feed li.did {
+#feed .did,
+#feed .thought {
   color: var(--soft);
 }
-#feed b {
-  font-weight: 650;
+#feed .thought,
+#caption .thought {
+  font-style: italic;
+}
+#caption {
+  padding: 0 4px;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 12px #000,
+    0 0 4px #000;
+  overflow-wrap: anywhere;
+}
+#caption:not(:empty) {
+  min-height: 62px;
+}
+#caption p {
+  margin: 0;
+}
+#caption .said {
+  font-size: 20px;
+  line-height: 1.35;
+}
+#caption .did {
+  font-size: 17px;
+}
+#caption .thought {
+  color: #ddd6c6;
+  margin-bottom: 4px;
+}
+#caption b {
+  text-transform: capitalize;
+  margin-right: 3px;
+}
+#pip {
+  align-self: flex-start;
+  margin: 10px 0 auto;
+  width: min(54vw, 360px);
+  padding: 0;
+  overflow: hidden;
+  line-height: 0;
+  border: 3px solid #1d1f22;
+}
+#pip canvas {
+  width: 100%;
+}
+#pip + #notice {
+  margin-top: 8px;
+}
+#story[aria-pressed="true"] {
+  background: var(--ink);
+  color: #17181a;
 }
 #mind {
   padding: 10px 13px;
@@ -138,6 +185,7 @@ button:enabled {
   scrollbar-width: none;
 }
 #views button {
+  padding: 0 10px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -155,19 +203,24 @@ button:enabled {
 #views .dead {
   text-decoration: line-through;
 }
-#bubbles div {
+#tags div {
   position: fixed;
   left: 0;
   top: 0;
-  max-width: 210px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: #f6f2e9;
-  color: #1c1d1f;
-  font-size: 14px;
-  line-height: 1.35;
+  max-width: 190px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: #111213c9;
+  font-size: 13.5px;
+  line-height: 1.5;
   pointer-events: none;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tags b {
+  text-transform: capitalize;
+  margin-right: 6px;
 }
 #start {
   position: fixed;

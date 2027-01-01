@@ -201,7 +201,16 @@ export class World {
     this.emit("appeared", { id, name: t.name });
     return id;
   }
+  // "the Mug" and "mug" are the same thing to whoever writes.
+  resolve(v) {
+    const n = String(v).toLowerCase();
+    if (this.things.has(v) || this.people.has(v)) return v;
+    for (const t of this.things.values())
+      if (t.id.toLowerCase() === n || t.name.toLowerCase() === n) return t.id;
+    return v;
+  }
   change(id, patch) {
+    id = this.resolve(id);
     if (!patch || typeof patch !== "object") throw Error("change needs {…}");
     const person = this.people.get(id);
     if (person) return person.alter(patch, { num, vec, color });
@@ -255,6 +264,7 @@ export class World {
       this.emit("broken", { id, broken: t.broken });
   }
   remove(id) {
+    id = this.resolve(id);
     if (this.people.has(id)) throw Error("a person cannot be removed");
     const t = this.things.get(id);
     if (!t) throw Error("there is no " + id);

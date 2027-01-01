@@ -3,26 +3,30 @@
 import * as THREE from "three";
 const W = 1024,
   H = 640;
-export const HELP = `JavaScript written here runs on the room.
+export const TITLE = "THIS COMPUTER CHANGES THE ROOM YOU ARE IN";
+export const HELP = `${TITLE}
+Write JavaScript, run it, and it happens around you. For example:
 
-room.things()                 every thing, with id, position, size, color…
-room.people()                 everyone in the room
-room.get("desk")              one thing or person
-room.create({ shape, size, position, color, glow, mass, name, text })
-      shape: "box" "sphere" "cylinder" "cone" "torus" "text"
-      size: number or [x, y, z] in metres    mass: 0 stays fixed
-      returns the new id
-room.change(id, { position, rotation, size, color, glow, mass, push, solid })
-      pistol also: bullets      broken things: broken: false
-      a person: position, size, color, health
-room.remove(id)               it stops existing. walls too
-room.gravity(-9.8)            room.light({ color, intensity })
-room.sound(440, 0.3)          room.say("text")
-room.every(ms, fn)            room.after(ms, fn)
+room.create({ shape: "sphere", position: [0, 1.5, 0], color: "gold" })
+room.change("mug", { size: 1 })
+room.light({ color: "red" })
+room.remove("wall_north")
+
+room.create({ id, name, shape, size, position, color, glow, mass, text })
+   shape: "box" "sphere" "cylinder" "cone" "torus" "text"
+   size: number or [x, y, z] in metres     mass: 0 floats in place
+room.change(name, { position, rotation, size, color, glow, mass, push })
+   works on people too: position, size, color, health
+   pistol: bullets     a broken thing: broken: false
+room.remove(name)
+room.gravity(-9.8)     room.light({ color, intensity })
+room.sound(440, 0.3)   room.say("text")
+room.things()   room.people()   room.get(name)   console.log(...)
+room.every(ms, fn)   room.after(ms, fn)
 room.on("shot" | "speech" | "touch" | "death", fn)
-console.log(…)
 
-The centre of the floor is [0, 0, 0]. y is up. The floor is 7 × 6 m, 2.9 m high.`;
+[0, 0, 0] is the middle of the floor. y is up.
+The floor is 7 x 6 m and the ceiling is at 2.9 m.`;
 const APPS = ["editor", "files", "programs", "help"];
 export class Computer {
   constructor(world, programs) {
@@ -36,8 +40,11 @@ export class Computer {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = true;
     this.texture.anisotropy = 4;
-    this.files = {};
-    this.app = null;
+    this.files = {
+      "example.js": `// A golden ball appears in the middle of the room.
+room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], color: "gold" });`,
+    };
+    this.app = "help";
     this.file = null;
     this.typed = null;
     this.user = null;
@@ -49,12 +56,18 @@ export class Computer {
     return !t || t.broken;
   }
   name(v) {
-    const n = String(v || "")
+    const n = String(v || "program.js")
+      .replace(/[^\w .-]/g, "")
       .trim()
       .slice(0, 40);
-    if (!/^[\w .-]+$/.test(n))
-      throw Error("a file needs a plain name, like test.js");
-    return n;
+    return n in this.files || n.includes(".") ? n : (n || "program") + ".js";
+  }
+  read(page) {
+    const p = String(page || "help").toLowerCase();
+    if (APPS.includes(p) && p !== "editor") this.open(p);
+    else this.open("editor", this.name(page));
+    this.dirty = true;
+    return "you read it";
   }
   open(app, file) {
     const a = String(app || "editor").toLowerCase();
@@ -94,7 +107,7 @@ export class Computer {
       this.typed = null;
       this.dirty = true;
     }
-    return file + " is saved";
+    return file;
   }
   async run(file, person) {
     file = this.name(file || this.file);
@@ -104,10 +117,18 @@ export class Computer {
     this.world.emit("ran", { by: person.id, file });
     const p = await this.programs.start(file, this.files[file], person.id);
     this.dirty = true;
-    const lines = p.log
-      .map((l) => (l.error ? "error: " : "") + l.text)
-      .join(" | ");
-    return `${file} ${p.status}${lines ? ". Output: " + lines : ""}`;
+    const errors = p.log.filter((l) => l.error).map((l) => l.text),
+      said = p.log.filter((l) => !l.error).map((l) => l.text);
+    const out = [
+      errors.length
+        ? `It failed: ${errors.join(" | ")}. Correct the code and write it again.`
+        : "It worked.",
+    ];
+    if (p.effects.length)
+      out.push("In the room: " + p.effects.join(", ") + ".");
+    if (said.length) out.push("It printed: " + said.join(" | ") + ".");
+    if (p.status === "running") out.push(file + " keeps running.");
+    return out.join(" ");
   }
   stop(name) {
     const p = this.programs.stop(String(name || this.file));

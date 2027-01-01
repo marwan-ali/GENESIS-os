@@ -26,13 +26,23 @@
   const room = {
     things: () => Object.values(copy(snap.things)),
     people: () => Object.values(copy(snap.people)),
-    get: (id) => copy(snap.things[id] || snap.people[id]) ?? null,
+    get: (id) =>
+      copy(
+        snap.things[id] ||
+          snap.people[id] ||
+          Object.values(snap.things).find((t) => t.name === id),
+      ) ?? null,
     get time() {
       return snap.time;
     },
     create(spec = {}) {
       const s = copy(spec);
-      s.id ??= prefix + "_" + ++made;
+      // A given name is the easiest thing to call it by later.
+      const name = s.name && String(s.name).slice(0, 40);
+      s.id ??=
+        name && !snap.things[name] && !snap.people[name]
+          ? name
+          : prefix + "_" + ++made;
       send("create", s);
       snap.things[s.id] = {
         position: [0, 1.5, 0],
@@ -105,8 +115,7 @@
     run(room, console, tick, (f, ms) => room.every(ms, f)).then(
       () => {
         flush();
-        post({ started: true });
-        if (!timers) later(() => post({ idle: true }), 100);
+        post(timers ? { started: true } : { idle: true });
       },
       (e) => {
         flush();

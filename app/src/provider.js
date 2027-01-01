@@ -84,14 +84,13 @@ const SCENES = [
     [
       "No door. Not one.",
       act("look_at", { target: "computer" }),
-      act("use_computer", { action: "open", app: "help" }),
+      act("computer_read", { page: "help" }),
     ],
     [
       "It says the room listens to what is written here.",
-      act("use_computer", {
-        action: "write",
+      act("computer_write", {
         file: "moon.js",
-        text: `// does it listen?
+        code: `// does it listen?
 const id = room.create({ shape: "sphere", size: 0.5, position: [0, 1.3, 0], color: "#ffd27a", glow: 1.4, mass: 0, name: "small moon" });
 room.every(50, () => {
   const a = room.time;
@@ -99,7 +98,6 @@ room.every(50, () => {
 });
 console.log("made", id);`,
       }),
-      act("use_computer", { action: "run", file: "moon.js" }),
     ],
     [
       "It listened.",

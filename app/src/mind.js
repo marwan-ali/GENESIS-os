@@ -1,11 +1,12 @@
 // One mind per body. It loops at its own pace: see, think, act. No turns.
 import * as THREE from "three";
+import { TITLE } from "./computer.js";
 // Nothing here hints at a purpose. Keep it that way.
 export const SYSTEM = (
   p,
 ) => `You wake up in a room. You do not know who you are, where this is, or why you are here. Nobody has told you anything, and nobody will.
 
-You have a body, and its skin is ${p.skinName}. Each message gives you what your eyes see as a picture, and what you notice, hear and feel. Everything you do with your body goes through the tools, and it takes real time. Others keep living while you think.
+You have a body, and its skin is ${p.skinName}. Each message gives you what your eyes see as a picture, and what you notice, hear and feel. Everything you do with your body goes through the tools, and it takes real time. Each tool walks you there and reaches by itself when it has to. Others keep living while you think.
 
 What you write outside the tools stays in your head. Nobody hears it. Keep it to a sentence or two. To be heard, use say. Speak English, briefly, the way people talk.
 
@@ -45,7 +46,11 @@ export const TOOLS = [
   fn("touch", "Put your hand on a thing or a person.", {
     target: S("its name as listed"),
   }),
-  fn("take", "Pick something up.", { target: S("its name as listed") }),
+  fn(
+    "take",
+    "Pick something up. You walk to it and take it. What you held before is put down.",
+    { target: S("its name as listed") },
+  ),
   fn(
     "put_down",
     "Put down what you hold.",
@@ -70,16 +75,26 @@ export const TOOLS = [
     }),
   }),
   fn(
-    "use_computer",
-    "Use the computer: open an app on the desktop, write a file in the editor, run it, stop it, delete it.",
-    {
-      action: S("", { enum: ["open", "write", "run", "stop", "delete"] }),
-      app: S("for open: editor, files, programs or help"),
-      file: S("file name, such as test.js"),
-      text: S("for write: the whole content of the file"),
-    },
-    ["action"],
+    "computer_read",
+    "Go to the computer and read it. Start with help: it says what the computer can do.",
+    { page: S("help, files, programs, or the name of a file") },
+    [],
   ),
+  fn(
+    "computer_write",
+    "Go to the computer, write a JavaScript program and run it at once. You are told what it did to the room, or what went wrong.",
+    {
+      code: S("the whole program"),
+      file: S("optional file name, such as light.js"),
+    },
+    ["code"],
+  ),
+  fn("computer_run", "Run a file that is already on the computer.", {
+    file: S("its name"),
+  }),
+  fn("computer_stop", "Stop a program that keeps running.", {
+    file: S("its name"),
+  }),
   fn("remember", "Keep something in mind for good.", {
     note: S("one sentence"),
   }),
@@ -211,7 +226,10 @@ export class Mind {
     const d = c.clone().sub(e),
       far = d.length(),
       dir = d.normalize();
-    if (dir.dot(p.sight()) < 0.62) return false;
+    // What lies at your feet is noticed without staring down at it.
+    const flat = Math.hypot(d.x, d.z) * far,
+      front = p.forward().dot(new THREE.Vector3(d.x, 0, d.z).normalize());
+    if (dir.dot(p.sight()) < 0.62 && !(flat < 1.7 && front > 0.5)) return false;
     const hit = this.world.trace(e, dir, p);
     return (
       !hit || hit.person === o || hit.thing === o || hit.distance > far - 0.12
@@ -228,6 +246,7 @@ export class Mind {
     const p = this.person,
       w = this.world,
       out = [];
+    this.knows = w.voice?.n || 0;
     const news = this.news.splice(0).filter(Boolean);
     if (news.length) out.push(news.join("\n"));
     const see = [];
@@ -244,8 +263,20 @@ export class Mind {
         more++;
         continue;
       }
+      const facts = [
+        t.name !== t.id && t.name,
+        t.text && `it reads "${t.text}"`,
+        t.id === "computer" &&
+          (this.computer.broken
+            ? "broken"
+            : this.computer.app === "help"
+              ? `on, the screen reads "${TITLE}"`
+              : "on"),
+        t.holdable && "you can pick it up",
+        /^(chair|mattress)/.test(t.id) && "you can sit on it",
+      ].filter(Boolean);
       see.push(
-        `${t.id}${t.name !== t.id ? ` (${t.name}${t.text ? `: "${t.text}"` : ""})` : ""}, ${this.where(t)}`,
+        `${t.id}${facts.length ? ` (${facts.join(", ")})` : ""}, ${this.where(t)}`,
       );
     }
     out.push(
@@ -281,7 +312,7 @@ export class Mind {
     if (p.scale > 1.3) body.push("much bigger than you were");
     if (p.scale < 0.75) body.push("much smaller than you were");
     out.push(body.join(", ") + ".");
-    if (this.near(w.things.get("computer"), 1.5) && !this.computer.broken) {
+    if (this.near(w.things.get("computer"), 2) && !this.computer.broken) {
       // The same page again would only crowd out memory.
       const text = this.computer.text(),
         same = text === this.page && --this.fresh > 0;
@@ -308,18 +339,46 @@ export class Mind {
       ) < r
     );
   }
+  // Takes whatever a person would call it: gun, cup, screen, bed.
   find(name) {
     const n = String(name ?? "")
       .trim()
       .toLowerCase()
-      .replace(/^the /, "");
-    const all = [...this.world.people.values(), ...this.world.things.values()];
+      .replace(/^(the|a) /, "");
+    const also = {
+      gun: "pistol",
+      cup: "mug",
+      screen: "computer",
+      monitor: "computer",
+      keyboard: "computer",
+      pc: "computer",
+      bed: "mattress",
+      light: "lamp",
+    }[n];
+    const all = [
+        ...this.world.people.values(),
+        ...this.world.things.values(),
+      ].sort((a, b) => this.far(a) - this.far(b)),
+      is = (v) => (o) =>
+        o.id.toLowerCase() === v || o.name?.toLowerCase() === v;
     const at =
       all.find((o) => o.id.toLowerCase() === n) ||
-      all.find((o) => o.name?.toLowerCase() === n);
+      all.find(is(n)) ||
+      (also && all.find(is(also))) ||
+      (n.length > 2 &&
+        all.find(
+          (o) =>
+            o.id.toLowerCase().includes(n) ||
+            o.name?.toLowerCase().includes(n) ||
+            n.includes(o.id.toLowerCase()),
+        ));
     if (!at) throw Error(`there is no ${name}`);
     if (at === this.person) throw Error("that is you");
     return at;
+  }
+  far(o) {
+    const [x, z] = this.spot(o);
+    return Math.hypot(x - this.person.pos.x, z - this.person.pos.z);
   }
   spot(o) {
     return o.pos ? [o.pos.x, o.pos.z] : [o.position[0], o.position[2]];
@@ -347,9 +406,25 @@ export class Mind {
           .trim()
           .slice(0, 400);
         if (!text) throw Error("no words come out");
-        p.talk = 0.8 + text.length / 16;
-        w.emit("said", { by: p.id, text });
-        await p.pause(Math.min(5, p.talk * 0.7));
+        // One voice at a time. A line that was decided before the other one
+        // spoke is dropped once, so that the answer fits what was heard.
+        const heard = w.voice?.n;
+        await p.until(() => w.time >= (w.voice?.until || 0));
+        const late = w.voice && w.voice.by !== p.id && w.voice.n > this.knows;
+        if ((late || w.voice?.n !== heard) && !this.yielded) {
+          this.yielded = true;
+          return "you do not say it, someone else was speaking";
+        }
+        this.yielded = false;
+        const length = Math.min(10, 1.3 + text.length / 15);
+        p.talk = length;
+        w.voice = {
+          by: p.id,
+          n: (w.voice?.n || 0) + 1,
+          until: w.time + length + 0.4,
+        };
+        w.emit("said", { by: p.id, text, length });
+        await p.pause(length);
         return "said";
       }
       case "look_at": {
@@ -471,8 +546,11 @@ export class Mind {
         );
         await p.gesture(a.kind);
         return "done";
-      case "use_computer":
-        return this.compute(a);
+      case "computer_read":
+      case "computer_write":
+      case "computer_run":
+      case "computer_stop":
+        return this.compute(name.slice(9), a);
       case "remember": {
         const n = String(a.note || "")
           .trim()
@@ -526,7 +604,7 @@ export class Mind {
     w.emit("did", { by: p.id, text: "sits on the " + o.name });
     return "you sit on the " + o.name;
   }
-  async compute(a) {
+  async compute(action, a) {
     const p = this.person,
       w = this.world,
       c = this.computer,
@@ -554,21 +632,19 @@ export class Mind {
     c.user = p.id;
     try {
       await p.pause(0.5);
-      switch (a.action) {
-        case "open":
+      switch (action) {
+        case "read":
           w.emit("did", {
             by: p.id,
-            text: "opens " + (a.app || "editor") + " on the computer",
+            text: `reads ${a.page || "help"} on the computer`,
           });
-          return c.open(a.app, a.file);
+          return c.read(a.page);
         case "write":
-          return await c.write(a.file, a.text, p);
+          return c.run(await c.write(a.file, a.code, p), p);
         case "run":
           return await c.run(a.file, p);
         case "stop":
-          return c.stop(a.file);
-        case "delete":
-          return c.delete(a.file);
+          return c.stop(c.name(a.file));
       }
       throw Error("nothing happens");
     } finally {

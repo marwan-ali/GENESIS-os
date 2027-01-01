@@ -12,12 +12,12 @@
       content="They wake up in a room. Nobody tells them why."
     />
     <title>Genesis</title>
-    <script type="module" crossorigin src="./assets/index-CodvgTTK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-ohPwgS5c.css">
+    <script type="module" crossorigin src="./assets/index-BG99tCLY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CIeHb1gb.css">
   </head>
   <body>
     <canvas id="view"></canvas>
-    <div id="bubbles"></div>
+    <div id="tags"></div>
     <main id="ui" hidden>
       <div id="top">
         <span id="clock">0:00</span>
@@ -26,13 +26,16 @@
         <button id="mute" aria-label="Sound" aria-pressed="false">
           Sound on
         </button>
-        <button id="save">Save story</button>
+        <button id="story" aria-pressed="false">Story</button>
+        <button id="save">Save</button>
         <button id="pause">Pause</button>
       </div>
+      <button id="pip" aria-label="Look at the screen" hidden></button>
       <p id="notice" role="alert" hidden></p>
       <section id="bottom">
         <div id="mind" hidden></div>
-        <ol id="feed" aria-live="polite"></ol>
+        <ol id="feed" hidden></ol>
+        <div id="caption" aria-live="polite"></div>
         <nav id="views" aria-label="View"></nav>
       </section>
     </main>

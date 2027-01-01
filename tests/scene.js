@@ -6,7 +6,7 @@ const [w, h] = process.argv.slice(2).map(Number),
 const shot = (n) => p.screenshot({ path: `artifacts/${n}-${w || 360}.png` });
 await shot("start");
 await p.click("#script");
-for (let i = 1; i <= 7; i++) {
+for (let i = 1; i <= 8; i++) {
   await p.waitForTimeout(6500);
   await shot("s" + i);
 }
@@ -20,7 +20,7 @@ console.log(
   await p.evaluate(() =>
     [
       genesis.world.time,
-      document.querySelector("#feed").innerText,
+      document.querySelector("#feed").textContent,
       genesis.minds
         .map((m) =>
           m.messages

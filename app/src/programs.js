@@ -50,6 +50,7 @@ export class Programs {
       by,
       status: "running",
       log: [],
+      effects: [],
       pong: performance.now(),
       count: 0,
     };
@@ -111,7 +112,14 @@ export class Programs {
           break;
         }
         try {
-          this.exec(c, p);
+          const real = this.world.resolve(c[1]),
+            id = this.exec(c, p),
+            what = { create: "made", change: "changed", remove: "removed" }[
+              c[0]
+            ],
+            line = what ? `${what} ${id || real}` : c[0] + " changed";
+          if (p.effects.length < 8 && !p.effects.includes(line))
+            p.effects.push(line);
         } catch (e) {
           p.failed = true;
           if (p.last !== e.message) this.print(p, (p.last = e.message), true);
