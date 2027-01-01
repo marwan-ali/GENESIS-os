@@ -471,7 +471,7 @@ $("start").onsubmit = (e) => {
 };
 $("story").onclick = () => {
   const open = $("feed").hidden;
-  $("feed").hidden = !open;
+  $("feed").hidden = $("tools").hidden = !open;
   $("story").setAttribute("aria-pressed", open);
   $("feed").scrollTop = $("feed").scrollHeight;
 };

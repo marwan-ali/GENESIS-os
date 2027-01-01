@@ -292,6 +292,17 @@ const suites = {
       null,
       { timeout: 45000 },
     );
+    // Everything in the top bar stays reachable on a small phone.
+    const edge = await p.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll("#top > *")].map(
+          (e) => e.getBoundingClientRect().right,
+        ),
+      ),
+    );
+    assert(edge <= 360, "top bar ends at " + edge);
+    await p.click("#story");
+    await p.screenshot({ path: "artifacts/story.png" });
     await p.waitForTimeout(2000);
     assert(n <= 7, "paid empty replies stop: " + n);
   },

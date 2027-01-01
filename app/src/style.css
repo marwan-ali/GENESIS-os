@@ -161,6 +161,10 @@ button:enabled {
 #pip + #notice {
   margin-top: 8px;
 }
+#tools {
+  display: flex;
+  gap: 8px;
+}
 #story[aria-pressed="true"] {
   background: var(--ink);
   color: #17181a;
