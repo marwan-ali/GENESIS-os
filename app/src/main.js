@@ -441,11 +441,38 @@ function begin(who, saved) {
 }
 // Whoever kills to be the last one is left alone just long enough to believe
 // it. Then the light goes out, and someone who knows nothing wakes up.
+const NIGHT = 600; // seconds the two of them have
 const fate = { phase: "", t: 0 };
+function dusk(dt) {
+  const before = computer.left ?? NIGHT,
+    left = Math.max(0, before - dt);
+  computer.count(left);
+  // Dim enough to feel, never too dark to see.
+  lights.state.dusk = 0.4 + 0.6 * (left / NIGHT);
+  for (const m of [5, 2, 1])
+    if (before > m * 60 && left <= m * 60) world.emit("dusk", { minutes: m });
+  if (left) return;
+  fate.phase = "dawn";
+  fate.t = 0;
+  lights.state.dark = true;
+  sound.click();
+  record("did", "computer", "reaches zero");
+  // Both of them, in one picture.
+  setView("room");
+}
 function decide(dt) {
   const all = [...world.people.values()],
     alive = all.filter((p) => p.alive);
   fate.t += dt;
+  if (fate.phase === "dawn") {
+    if (fate.t < 1.8) return;
+    fate.phase = "over";
+    alive.forEach((p) => p.die());
+    lights.state.dark = false;
+    lights.state.dusk = 1;
+    return;
+  }
+  if (!alive.length) return;
   if (fate.phase === "dark") {
     if (fate.t < 2.6) return;
     const { who, bed } = arrive(all);
@@ -458,7 +485,11 @@ function decide(dt) {
     setTimeout(() => who.live(), 3500);
     return refresh();
   }
-  if (alive.length !== 1) return (fate.t = 0);
+  // Alone, the clock stands still: that is what makes it believable.
+  if (alive.length > 1) {
+    fate.t = 0;
+    return dusk(dt);
+  }
   if (fate.t < 14) return;
   fate.phase = "dark";
   fate.t = 0;
@@ -479,6 +510,8 @@ function arrive(all) {
     if (view === p.id) setView("follow");
   }
   computer.renew();
+  computer.count(NIGHT);
+  lights.state.dusk = 1;
   const lamp = world.things.get("lamp"),
     gun = world.things.get("pistol");
   if (lamp) lamp.broken = false;
@@ -503,7 +536,11 @@ function arrive(all) {
   return { who: wake(c, at || [0.4, 0, -2.2]), bed: at ? "mattress" : "floor" };
 }
 function end() {
-  notice("لم يبقَ أحد. أعد تحميل الصفحة لتبدأ غرفة جديدة.");
+  notice(
+    (fate.phase === "over"
+      ? "طلع الفجر وهما اثنان، فماتا معاً."
+      : "لم يبقَ أحد.") + " أعد تحميل الصفحة لتبدأ غرفة جديدة.",
+  );
   keep.set("room", null);
 }
 // ---- their screen, readable
@@ -555,10 +592,12 @@ function drawDesk() {
     run?.log.at(-1),
     Object.keys(c.files),
     programs.running.length,
+    c.dawn,
   ]);
   if (now === shown) return;
   shown = now;
   $("deskwho").textContent = who;
+  $("deskclock").textContent = c.broken ? "" : c.dawn;
   $("deskfiles").replaceChildren(
     ...[null, ...Object.keys(c.files)].map((f) => {
       const b = document.createElement("button");
@@ -705,7 +744,7 @@ function copyStory() {
     copied = story.length;
   const alive = [...world.people.values()].some((p) => p.alive);
   // Never halfway through the dark: that is either before or after.
-  if (alive && fate.phase !== "dark")
+  if (alive && !fate.phase)
     keep.set(
       "room",
       JSON.stringify(
@@ -783,7 +822,9 @@ function frame(now) {
     if (live) decide(dt);
     burn = Math.max(0, burn - dt * 9);
     flash.intensity = burn * 30;
-    $("clock").textContent = time(world.time);
+    // Live, the viewer sees what they see: how long they still have.
+    $("clock").textContent = computer.dawn || time(world.time);
+    $("clock").classList.toggle("late", !!computer.dawn && computer.left <= 60);
   }
   lights.update();
   computer.draw();

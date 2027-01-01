@@ -11,6 +11,7 @@ const said = [
   "throws the mug at orange",
   "lies down",
   "goes out",
+  "reaches zero",
   "is lying on the mattress",
   "waves",
   "nods",

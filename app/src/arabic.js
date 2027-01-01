@@ -73,6 +73,7 @@ export const CALLED = {
 export const word = (v) => WORDS[v] || v;
 const DEEDS = [
   [/^goes out$/, "ينطفئ"],
+  [/^reaches zero$/, "انتهى عدّاده"],
   [/^is lying on the (.+)$/, "نائم على $1، ولم يكن هنا من قبل"],
   [/^lies down$/, "يستلقي"],
   [/^waves$/, "يلوّح بيده"],

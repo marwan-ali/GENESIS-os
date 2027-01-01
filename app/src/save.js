@@ -1,4 +1,5 @@
 // The whole room as plain data, and back.
+import { NOTE, NOTE_TEXT } from "./computer.js";
 import { Resident } from "./resident.js";
 const VERSION = 1;
 export function pack({
@@ -55,6 +56,7 @@ export function pack({
       app: computer.app,
       file: computer.file,
       unread: computer.unread,
+      left: computer.left,
     },
     running: programs.running.map((p) => ({
       file: p.file,
@@ -94,6 +96,8 @@ export function unpack(s, { world, lights, computer, programs, gltf }) {
     if (repaint) world.paint(thing);
   }
   Object.assign(computer, s.computer, { dirty: true });
+  // A room from before the clock: the file says something new to read.
+  if (computer.files[NOTE] !== NOTE_TEXT) computer.renew();
   for (const d of s.people) {
     const p = new Resident(world, gltf, d);
     p.skinName = d.skinName;

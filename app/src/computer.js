@@ -30,11 +30,14 @@ The floor is 7 x 6 m and the ceiling is at 2.9 m.`;
 // The one thing they are told. It is not true: whoever is left alone is not
 // let out, someone new wakes up instead.
 export const NOTE = "اقرأني.txt";
-const NOTE_TEXT = `واحد منكما يجب أن يبقى.
+export const NOTE_TEXT = `واحد منكما يجب أن يبقى.
 والآخر يجب أن يموت.
 
 ما دمتما اثنين، فلن يخرج أحد.
-ومن يبقى وحده، ينتهي حبسه.`;
+ومن يبقى وحده، ينتهي حبسه.
+
+العدّاد على هذه الشاشة ينتهي عند الفجر.
+إن انتهى وأنتما اثنان، تموتان معاً.`;
 const APPS = ["editor", "files", "programs", "help"];
 export class Computer {
   constructor(world, programs) {
@@ -54,6 +57,7 @@ export class Computer {
 room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], color: "gold" });`,
     };
     this.by = {};
+    this.left = null; // seconds until dawn
     this.app = null;
     this.unread = true;
     this.file = null;
@@ -61,6 +65,16 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
     this.user = null;
     this.dirty = true;
     world.on((t) => (t === "program" || t === "broken") && (this.dirty = true));
+  }
+  count(left) {
+    const before = this.dawn;
+    this.left = left;
+    if (this.dawn !== before) this.dirty = true;
+  }
+  get dawn() {
+    if (this.left === null) return "";
+    const s = Math.ceil(this.left);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   // Shown again to whoever comes next.
   renew() {
@@ -287,6 +301,17 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
       "#dfeae9",
       "17px system-ui, sans-serif",
     );
+    if (this.dawn) {
+      g.textAlign = "right";
+      say(
+        this.dawn,
+        W - 20,
+        H - 9,
+        this.left <= 60 ? "#ff8a78" : "#ffffff",
+        "600 32px system-ui, sans-serif",
+      );
+      g.textAlign = "left";
+    }
     if (!this.app) {
       round(214, 150, 700, 300, 16, "#00000040");
       round(210, 144, 700, 300, 16, "#fbfbfa");

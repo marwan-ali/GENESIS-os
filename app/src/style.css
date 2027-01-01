@@ -369,3 +369,6 @@ button:enabled {
     margin: auto 0 auto 6vw;
   }
 }
+#clock.late {
+  color: #ff8a78;
+}

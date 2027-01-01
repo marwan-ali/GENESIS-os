@@ -422,6 +422,7 @@ const suites = {
     await p.screenshot({ path: "artifacts/arrived.png" });
     const q = await p.evaluate(() => ({
       unread: genesis.computer.unread,
+      left: genesis.computer.left,
       bullets: genesis.world.things.get("pistol").bullets,
       told: genesis.minds[0].news.join(),
       dead: !genesis.world.people.get("orange").alive,
@@ -430,6 +431,7 @@ const suites = {
       q.unread && q.bullets === 7 && q.dead && /someone/i.test(q.told),
       JSON.stringify(q),
     );
+    assert(q.left > 590, "the clock starts over: " + q.left);
     await p.waitForFunction(() => genesis.minds[2].messages.length > 2, null, {
       timeout: 20000,
     });
@@ -457,6 +459,7 @@ const suites = {
     await p.waitForTimeout(3000);
     const back = await p.evaluate(() => ({
       people: [...genesis.world.people.values()].map((p) => [p.id, p.alive]),
+      left: genesis.computer.left,
       time: genesis.world.time,
       held: genesis.world.people.get("blue").holding?.id,
       notes: genesis.minds[0].notes,
@@ -474,6 +477,10 @@ const suites = {
       ["orange", false],
       ["green", true],
     ]);
+    assert(
+      back.left < 598 && back.left > 500,
+      "the clock goes on: " + back.left,
+    );
     assert(back.time >= before && back.time < before + 8);
     assert(back.held === "pistol" && back.notes[0] === "لا تثق بأحد");
     assert(
@@ -508,6 +515,67 @@ const suites = {
         b.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id),
       );
     }
+    assert.deepEqual(p.errors, []);
+  },
+  // Two are left when the clock runs out.
+  async dawn() {
+    const p = await s.open(360, 740, (r) => {
+      const q = r.request();
+      if (q.method() === "OPTIONS") return json(r, {});
+      if (q.url().endsWith("/models")) return json(r, MODELS);
+      return json(r, { choices: [{ message: { content: "أنتظر." } }] });
+    });
+    await p.fill("#key", "sk-test");
+    await p.click("#wake");
+    await p.waitForFunction(
+      () => genesis.minds.length === 2 && genesis.minds.every((m) => m.started),
+    );
+    const r = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        [a, b] = genesis.minds;
+      a.gone = b.gone = true;
+      a.news = [];
+      b.news = [];
+      a.mark("you read اقرأني.txt");
+      const first = genesis.computer.left;
+      genesis.computer.left = 120.2;
+      await wait(900);
+      const out = { first, a: a.news.join(), b: b.news.join() };
+      a.person.look = null;
+      await a.act("computer_read", {});
+      out.seen = a.observe();
+      genesis.computer.left = 45;
+      return out;
+    });
+    assert(r.first > 590 && r.first < 600, "starts at " + r.first);
+    assert(/2 minutes are left/.test(r.a) && /weaker/.test(r.b), r.a + r.b);
+    assert(!/left until/.test(r.b), "only who read the file knows");
+    assert(/counts down: 1:5/.test(r.seen), r.seen);
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: "artifacts/dusk.png" });
+    await p.click("#screen");
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "artifacts/desk2.png" });
+    const url = await p.evaluate(() => genesis.computer.canvas.toDataURL());
+    (await import("node:fs")).writeFileSync(
+      "artifacts/canvas.png",
+      Buffer.from(url.split(",")[1], "base64"),
+    );
+    assert.match(await p.innerText("#deskclock"), /^0:4/);
+    await p.click("#deskclose");
+    await p.evaluate(() => (genesis.computer.left = 0.5));
+    await p.waitForFunction(
+      () => [...genesis.world.people.values()].every((q) => !q.alive),
+      null,
+      { timeout: 15000 },
+    );
+    await p.waitForTimeout(1800);
+    await p.screenshot({ path: "artifacts/dawn.png" });
+    assert.match(await p.innerText("#notice"), /ماتا معاً/);
+    assert.equal(await p.evaluate(() => genesis.world.people.size), 2);
+    await p.reload();
+    await p.waitForSelector("#wake:enabled");
+    assert(await p.isHidden("#fresh"), "a finished room is not continued");
     assert.deepEqual(p.errors, []);
   },
   async empty() {

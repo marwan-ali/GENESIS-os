@@ -284,6 +284,16 @@ export class Mind {
         );
       case "speaker":
         return tell(`The computer says: "${d.text}"`, 1);
+      case "dusk": {
+        const knows = this.moments.some((m) => m.text.includes(NOTE));
+        return tell(
+          "The light is weaker than before." +
+            (knows
+              ? ` ${d.minutes === 1 ? "One minute is" : d.minutes + " minutes are"} left until dawn.`
+              : ""),
+          1,
+        );
+      }
       case "dark":
         return tell("The light goes out. You see nothing but the screen.", 2);
       case "arrived":
@@ -364,7 +374,10 @@ export class Mind {
               ? `on, the screen says there is one unread file: ${NOTE}`
               : this.computer.app === "help"
                 ? `on, the screen reads "${TITLE}"`
-                : "on"),
+                : "on") +
+            (this.computer.dawn && !this.computer.broken
+              ? `, a clock in its corner counts down: ${this.computer.dawn}`
+              : ""),
         t.holdable && "you can pick it up",
         /^(chair|mattress)/.test(t.id) && "you can sit on it",
       ].filter(Boolean);

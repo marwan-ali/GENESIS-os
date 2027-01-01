@@ -442,12 +442,12 @@ export function light(scene, world) {
   const glows = [0, 1, 2].map(() => new THREE.PointLight("#fff", 0, 7, 2));
   const screen = new THREE.PointLight("#d3e0f5", 0.9, 3, 2);
   scene.add(lamp, fill, screen, ...glows);
-  const state = { color: "#ffd9a3", intensity: 1, dark: false };
+  const state = { color: "#ffd9a3", intensity: 1, dark: false, dusk: 1 };
   return {
     state,
     update() {
       const t = world.things.get("lamp"),
-        on = t && !t.broken && !state.dark ? state.intensity : 0;
+        on = t && !t.broken && !state.dark ? state.intensity * state.dusk : 0;
       if (t) {
         lamp.position.fromArray(t.position);
         lamp.position.y -= 0.14;
