@@ -9,6 +9,7 @@ import { Computer } from "./computer.js";
 import { Mind } from "./mind.js";
 import { DeepSeek, FALLBACK, Script, models } from "./provider.js";
 import * as sound from "./sound.js";
+import { DOING, deed, word } from "./arabic.js";
 const $ = (id) => document.getElementById(id);
 const CAST = [
   {
@@ -86,13 +87,14 @@ const story = [],
   time = (s) =>
     Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function record(kind, who, text) {
+  if (kind === "did") text = deed(text);
   story.push({ t: world.time, kind, who, text });
   const li = document.createElement("li");
   li.className = kind;
   const b = document.createElement("b");
-  b.textContent = who;
+  b.textContent = word(who);
   b.style.color = world.people.get(who)?.color || "";
-  li.append(b, { said: ": ", thought: " thinks: " }[kind] || " ", text);
+  li.append(b, { said: ": ", thought: " يفكّر: " }[kind] || " ", text);
   const feed = $("feed"),
     low = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
   feed.append(li);
@@ -113,11 +115,11 @@ function tell(who, { said, did, length = 2.5 }) {
   caption.until = world.time + (said ? length : 1.2);
   if (p) Object.assign(focus, { id: who, until: world.time + length });
   const name = document.createElement("b");
-  name.textContent = who;
+  name.textContent = word(who);
   name.style.color = p ? p.color : "";
   const line = document.createElement("p");
   line.className = said ? "said" : "did";
-  line.append(name, " ", said || did);
+  line.append(name, said ? ": " : " ", said || did);
   const head = document.createElement("p");
   head.className = "thought";
   head.textContent = thought || "";
@@ -139,7 +141,7 @@ world.on((type, d) => {
       return sound.voice(d.text, CAST.find((c) => c.id === d.by).pitch);
     case "speaker":
       record("said", "computer", d.text);
-      tell("computer", { said: d.text, length: 1.5 + d.text.length / 15 });
+      tell("computer", { said: d.text, length: 1.5 + d.text.length / 13 });
       return sound.voice(d.text, 0.4);
     case "did":
       return record("did", d.by, d.text);
@@ -175,7 +177,7 @@ world.on((type, d) => {
       sound.thud();
       record("did", d.id, "falls and does not move");
       if (![...world.people.values()].some((p) => p.alive))
-        notice("No one is left.");
+        notice("لم يبقَ أحد.");
       return refresh();
     case "revived":
       $("notice").hidden = true;
@@ -308,35 +310,13 @@ function follow(dt) {
   camera.lookAt(orbit.target);
 }
 let minds = [];
-const DOING = {
-  thinking: "thinking",
-  dead: "dead",
-  waking: "waking up",
-  asleep: "asleep",
-  say: "about to speak",
-  take: "picking something up",
-  put_down: "putting it down",
-  shoot: "aiming",
-  throw: "throwing",
-  give: "giving",
-  sit: "sitting down",
-  remember: "thinking",
-  wait: "waiting",
-  computer_read: "reading the computer",
-  computer_write: "writing a program",
-  computer_run: "at the computer",
-  computer_stop: "at the computer",
-  look_at: "looking",
-  walk_to: "walking",
-  walk: "walking",
-};
 function refresh() {
   const nav = $("views"),
     list = [
-      ["follow", "Follow"],
-      ["room", "Room"],
-      ...[...world.people.values()].map((p) => [p.id, p.id]),
-      ["screen", "Screen"],
+      ["follow", "متابعة"],
+      ["room", "الغرفة"],
+      ...[...world.people.values()].map((p) => [p.id, word(p.id)]),
+      ["screen", "الشاشة"],
     ];
   if (nav.children.length !== list.length) {
     nav.replaceChildren(
@@ -364,9 +344,9 @@ function refresh() {
       s = document.createElement("small");
     q.textContent = m.thought || "…";
     s.textContent =
-      "In their head. Now: " +
+      "في رأسه. الآن: " +
       (DOING[m.state] || m.state.replace(/_/g, " ")) +
-      (m.notes.length ? ". Remembers: " + m.notes.join(" · ") : "");
+      (m.notes.length ? ". يتذكّر: " + m.notes.join(" · ") : "");
     $("mind").replaceChildren(q, s);
   }
 }
@@ -380,7 +360,7 @@ let paused = true,
   budget = Infinity;
 function setPaused(v) {
   paused = v;
-  $("pause").textContent = v ? "Continue" : "Pause";
+  $("pause").textContent = v ? "متابعة العرض" : "إيقاف";
   if (v) window.speechSynthesis?.cancel();
   else waiting.splice(0).forEach((f) => f());
 }
@@ -411,20 +391,20 @@ const host = {
     // Paid or not, a fault that keeps coming back is for the viewer to see.
     if (++host.failures >= 6) {
       host.failures = 0;
-      notice("Stopped after six failures in a row. " + e.message);
+      notice("توقّف بعد ستة إخفاقات متتالية. " + e.message);
       return setPaused(true);
     }
     const s = e.status;
     if (s === 401 || s === 402 || s === 403 || s === 404) {
       notice(
         {
-          401: "OpenRouter does not accept this key.",
-          402: "The OpenRouter balance is used up.",
+          401: "لا يقبل OpenRouter هذا المفتاح.",
+          402: "نفد رصيد OpenRouter.",
         }[s] || e.message,
       );
       return setPaused(true);
     }
-    notice("DeepSeek is not answering, trying again. " + e.message);
+    notice("لا يجيب DeepSeek، نعيد المحاولة. " + e.message);
     await new Promise((ok) => setTimeout(ok, s === 429 ? 8000 : 4000));
     notice("");
   },
@@ -460,7 +440,7 @@ $("start").onsubmit = (e) => {
         $("cost").textContent = "$" + spent.toFixed(3);
         if (spent >= budget && !paused) {
           notice(
-            `The limit of $${budget} is reached. Continue adds the same again.`,
+            `بلغ الإنفاق حدّ $${budget}. زر المتابعة يضيف المبلغ نفسه مرة أخرى.`,
           );
           setPaused(true);
         }
@@ -488,20 +468,20 @@ $("pause").onclick = () => {
 };
 $("mute").onclick = () => {
   sound.mute(!sound.muted);
-  $("mute").textContent = sound.muted ? "Sound off" : "Sound on";
+  $("mute").textContent = sound.muted ? "الصوت مطفأ" : "الصوت يعمل";
   $("mute").setAttribute("aria-pressed", sound.muted);
 };
 $("save").onclick = () => {
   const lines = story.map(
     (e) =>
-      `${time(e.t)}  ${e.who} ${e.kind === "said" ? `says: "${e.text}"` : e.kind === "thought" ? `thinks: ${e.text}` : e.text}`,
+      `${time(e.t)}  ${word(e.who)} ${e.kind === "said" ? `يقول: «${e.text}»` : e.kind === "thought" ? `يفكّر: ${e.text}` : e.text}`,
   );
   const files = Object.entries(computer.files).map(
     ([n, t]) => `\n--- ${n} ---\n${t}`,
   );
   lines.push(
     "",
-    `${time(world.time)} in the room, $${spent.toFixed(4)} spent. ${$("notice").textContent}`,
+    `المدة في الغرفة ${time(world.time)}، والكلفة $${spent.toFixed(4)}. ${$("notice").textContent}`,
   );
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -602,8 +582,13 @@ function tags(cam, own) {
     let el = names.get(q.id);
     if (!el) {
       names.set(q.id, (el = document.createElement("div")));
-      el.append(document.createElement("b"), document.createElement("span"));
-      el.firstChild.textContent = q.id[0].toUpperCase() + q.id.slice(1);
+      // The space keeps Arabic letters of the two from joining.
+      el.append(
+        document.createElement("b"),
+        " ",
+        document.createElement("span"),
+      );
+      el.firstChild.textContent = word(q.id);
       $("tags").append(el);
     }
     point
@@ -614,11 +599,11 @@ function tags(cam, own) {
     if (el.hidden) continue;
     const m = minds.find((m) => m.person === q),
       text = !q.alive
-        ? "dead"
+        ? DOING.dead
         : q.doing?.until > world.time
           ? q.doing.text
           : q.talk > 0
-            ? "speaking"
+            ? DOING.speaking
             : DOING[m?.state] || m?.state.replace(/_/g, " ") || "";
     el.firstChild.style.color = q.color;
     if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
@@ -662,7 +647,7 @@ new GLTFLoader().load(
     $("wake").disabled = $("script").disabled = false;
   },
   undefined,
-  () => alert("The bodies did not load. Reload the page."),
+  () => alert("لم تُحمَّل الأجساد. أعد تحميل الصفحة."),
 );
 // For tests.
 window.genesis = {

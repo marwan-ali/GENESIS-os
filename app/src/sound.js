@@ -69,7 +69,7 @@ export function voice(text, pitch) {
   const s = window.speechSynthesis;
   if (muted || !s || s.pending) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
+  u.lang = "ar";
   u.pitch = pitch;
   s.speak(u);
 }

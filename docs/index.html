@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -9,11 +9,11 @@
     <meta name="theme-color" content="#0e0f10" />
     <meta
       name="description"
-      content="They wake up in a room. Nobody tells them why."
+      content="يستيقظون في غرفة، ولا يخبرهم أحد لماذا."
     />
     <title>Genesis</title>
-    <script type="module" crossorigin src="./assets/index-CqoA0MMV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-B4-Mk3eI.css">
+    <script type="module" crossorigin src="./assets/index-CH92iYz6.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cmtxzkln.css">
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -23,48 +23,48 @@
         <span id="clock">0:00</span>
         <span id="cost" hidden></span>
         <span class="gap"></span>
-        <button id="story" aria-pressed="false">Story</button>
-        <button id="pause">Pause</button>
+        <button id="story" aria-pressed="false">القصة</button>
+        <button id="pause">إيقاف</button>
       </div>
-      <button id="pip" aria-label="Look at the screen" hidden></button>
+      <button id="pip" aria-label="انظر إلى الشاشة" hidden></button>
       <p id="notice" role="alert" hidden></p>
       <section id="bottom">
         <div id="mind" hidden></div>
         <div id="tools" hidden>
-          <button id="mute" aria-label="Sound" aria-pressed="false">
-            Sound on</button
-          ><button id="save">Save story</button>
+          <button id="mute" aria-pressed="false">الصوت يعمل</button
+          ><button id="save">حفظ القصة</button>
         </div>
         <ol id="feed" hidden></ol>
         <div id="caption" aria-live="polite"></div>
-        <nav id="views" aria-label="View"></nav>
+        <nav id="views" aria-label="زاوية النظر"></nav>
       </section>
     </main>
     <form id="start">
       <div>
         <h1>Genesis</h1>
         <p>
-          They wake up in a room. They do not know who they are. There is a
-          computer that changes reality, and a pistol. You watch.
+          يستيقظون في غرفة ولا يعرفون من هم. معهم حاسوب يغيّر الواقع، ومسدس. وأنت
+          تشاهد.
         </p>
         <label
-          >OpenRouter key<input
+          >مفتاح OpenRouter<input
             id="key"
             type="password"
+            dir="ltr"
             autocomplete="current-password"
             placeholder="sk-or-…"
         /></label>
-        <label>DeepSeek model<select id="model"></select></label>
+        <label>نموذج DeepSeek<select id="model"></select></label>
         <div class="pair">
           <label
-            >Residents<select id="count">
+            >عدد الساكنين<select id="count">
               <option>2</option>
               <option>3</option>
               <option>4</option>
             </select></label
           >
           <label
-            >Stop after, in US dollars<input
+            >حدّ الإنفاق بالدولار<input
               id="budget"
               type="number"
               min="0.01"
@@ -73,14 +73,11 @@
               inputmode="decimal"
           /></label>
         </div>
-        <button id="wake" class="main" disabled>Wake them up</button>
+        <button id="wake" class="main" disabled>أيقظهم</button>
         <button id="script" type="button" disabled>
-          Watch a written scene, no key
+          شاهد مشهداً مكتوباً بلا مفتاح
         </button>
-        <small
-          >The key goes only to OpenRouter and is forgotten when you close this
-          page.</small
-        >
+        <small>يُرسل المفتاح إلى OpenRouter وحده، ويُنسى عند إغلاق الصفحة.</small>
       </div>
     </form>
   </body>

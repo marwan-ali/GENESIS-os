@@ -1,0 +1,46 @@
+// Every deed and state the viewer can read has Arabic words.
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { DOING, deed } from "../app/src/arabic.js";
+const said = [
+  "walks to desk",
+  "touches wall_north",
+  "picks up the empty mug",
+  "puts the pistol on the low table",
+  "gives the pistol to blue",
+  "throws the mug at orange",
+  "lies down",
+  "waves",
+  "nods",
+  "shakes their head",
+  "dances",
+  "jumps",
+  "gives a thumbs up",
+  "punches the air",
+  "moves",
+  "sits on the floor",
+  "sits on the mattress",
+  "reads help on the computer",
+  "pulls the trigger. It only clicks",
+  "fires at the wall",
+  "fires at nothing",
+  "fires at blue",
+  "falls and does not move",
+  "opens their eyes again",
+  "appears",
+  "stops existing",
+  "breaks",
+  "is whole again",
+];
+for (const t of said) assert(!/[a-z]/i.test(deed(t)), t + " -> " + deed(t));
+assert.equal(deed("writes a.js"), "يكتب البرنامج a.js");
+const mind = readFileSync("app/src/mind.js", "utf8");
+const tools = [
+  ...mind
+    .split("export const TOOLS")[1]
+    .split("\n];")[0]
+    .matchAll(/fn\(\s*"(\w+)"/g),
+].map((m) => m[1]);
+assert(tools.length > 18);
+for (const t of tools) assert(DOING[t], t);
+console.log("words PASS");

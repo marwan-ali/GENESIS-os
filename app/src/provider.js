@@ -72,26 +72,26 @@ const act = (name, a = {}) => ({ name, a });
 const SCENES = [
   [
     [
-      "A ceiling. I don't know it.",
+      "سقف. لا أعرفه.",
       act("turn", { degrees: -60 }),
-      act("say", { text: "Hello? Is anyone awake?" }),
+      act("say", { text: "مرحباً؟ هل استيقظ أحد؟" }),
     ],
     [
-      "Someone else is here.",
+      "هناك شخص آخر هنا.",
       act("walk_to", { target: "orange" }),
-      act("say", { text: "Do you know this place?" }),
+      act("say", { text: "هل تعرف هذا المكان؟" }),
     ],
     [
-      "No door. Not one.",
+      "لا باب. ولا باب واحد.",
       act("look_at", { target: "computer" }),
       act("computer_read", { page: "help" }),
     ],
     [
-      "It says the room listens to what is written here.",
+      "يقول إن الغرفة تصغي إلى ما يُكتب هنا.",
       act("computer_write", {
         file: "moon.js",
-        code: `// does it listen?
-const id = room.create({ shape: "sphere", size: 0.5, position: [0, 1.3, 0], color: "#ffd27a", glow: 1.4, mass: 0, name: "small moon" });
+        code: `// هل تصغي؟
+const id = room.create({ shape: "sphere", size: 0.5, position: [0, 1.3, 0], color: "#ffd27a", glow: 1.4, mass: 0, name: "قمر صغير" });
 room.every(50, () => {
   const a = room.time;
   room.change(id, { position: [Math.cos(a) * 1.3, 1.5 + Math.sin(a * 2) * 0.2, Math.sin(a) * 1.3] });
@@ -100,64 +100,64 @@ console.log("made", id);`,
       }),
     ],
     [
-      "It listened.",
+      "لقد أصغت.",
       act("stand"),
-      act("say", { text: "I wrote it, and it is here." }),
+      act("say", { text: "كتبتُه، وها هو هنا." }),
       act("wait", { seconds: 6 }),
     ],
     [
-      "I should not be the only one who can do this.",
+      "لا ينبغي أن أكون الوحيد القادر على هذا.",
       act("walk_to", { target: "orange" }),
-      act("say", { text: "You try. Type something." }),
+      act("say", { text: "جرّب أنت. اكتب شيئاً." }),
       act("wait", { seconds: 20 }),
     ],
   ],
   [
     [
-      "My hands. Are these mine?",
+      "يداي. أهاتان لي؟",
       act("wait", { seconds: 4 }),
       act("turn", { degrees: 70 }),
     ],
     [
-      "A voice, so I am not alone.",
-      act("say", { text: "I'm awake. I don't know my name." }),
+      "صوت. إذن لستُ وحدي.",
+      act("say", { text: "أنا مستيقظ. لا أعرف اسمي." }),
       act("wait", { seconds: 2 }),
       act("lie_down"),
       act("wait", { seconds: 12 }),
       act("walk_to", { target: "table" }),
     ],
     [
-      "It is a gun. Why would someone leave that.",
+      "إنه مسدس. لماذا يترك أحدٌ هذا هنا؟",
       act("take", { target: "pistol" }),
-      act("say", { text: "There's a gun here. It's loaded." }),
+      act("say", { text: "يوجد مسدس هنا. إنه محشو." }),
     ],
     [
-      "I want to know if it is real.",
+      "أريد أن أعرف إن كان حقيقياً.",
       act("shoot", { target: "wall_south" }),
-      act("say", { text: "It's real." }),
+      act("say", { text: "إنه حقيقي." }),
       act("put_down", { on: "table" }),
     ],
     [
-      "There is a light moving around us.",
+      "ضوءٌ يدور حولنا.",
       act("look_at", { target: "computer" }),
-      act("say", { text: "What did you do?" }),
+      act("say", { text: "ماذا فعلت؟" }),
       act("gesture", { kind: "shake" }),
     ],
     ["", act("sit", { on: "mattress_2" }), act("wait", { seconds: 20 })],
   ],
   [
-    ["I keep still. They have not seen me.", act("wait", { seconds: 9 })],
+    ["سأبقى ساكناً. لم يرياني بعد.", act("wait", { seconds: 9 })],
     [
       "",
       act("walk_to", { target: "mug" }),
       act("take", { target: "mug" }),
-      act("say", { text: "Empty. Of course." }),
+      act("say", { text: "فارغ. طبعاً." }),
     ],
     ["", act("wait", { seconds: 25 })],
   ],
   [
     [
-      "The wall is cold.",
+      "الجدار بارد.",
       act("walk_to", { target: "wall_north" }),
       act("touch", { target: "wall_north" }),
     ],

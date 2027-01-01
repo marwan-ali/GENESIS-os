@@ -10,6 +10,10 @@ for (let i = 1; i <= 8; i++) {
   await p.waitForTimeout(6500);
   await shot("s" + i);
 }
+await p.click("#story");
+await p.waitForTimeout(400);
+await shot("story");
+await p.click("#story");
 await p.click('[data-view="blue"]');
 await p.waitForTimeout(900);
 await shot("blue");

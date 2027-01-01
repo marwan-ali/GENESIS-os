@@ -1,6 +1,7 @@
 // One mind per body. It loops at its own pace: see, think, act. No turns.
 import * as THREE from "three";
 import { TITLE } from "./computer.js";
+import { CALLED } from "./arabic.js";
 // Nothing here hints at a purpose. Keep it that way.
 export const SYSTEM = (
   p,
@@ -8,7 +9,9 @@ export const SYSTEM = (
 
 You have a body, and its skin is ${p.skinName}. Each message gives you what your eyes see as a picture, and what you notice, hear and feel. Everything you do with your body goes through the tools, and it takes real time. Each tool walks you there and reaches by itself when it has to. Others keep living while you think.
 
-What you write outside the tools stays in your head. Nobody hears it. Keep it to a sentence or two. To be heard, use say. Speak English, briefly, the way people talk.
+What you write outside the tools stays in your head. Nobody hears it. Keep it to a sentence or two. To be heard, use say.
+
+Your language is Modern Standard Arabic, العربية الفصحى. You think, speak and remember in it, always, in short natural sentences. Never in English, never in a dialect. Names such as desk or blue are only labels for the tools: when you speak, say المكتب or الأزرق.
 
 What happened long ago fades. Use remember for what you want to keep.`;
 const fn = (
@@ -28,7 +31,7 @@ const S = (description, more) => ({ type: "string", description, ...more }),
   N = (description) => ({ type: "number", description });
 export const TOOLS = [
   fn("say", "Say something out loud. Everyone in the room hears it.", {
-    text: S("the words"),
+    text: S("the words, in Modern Standard Arabic"),
   }),
   fn("look_at", "Look at a thing or a person.", {
     target: S("its name as listed"),
@@ -96,7 +99,7 @@ export const TOOLS = [
     file: S("its name"),
   }),
   fn("remember", "Keep something in mind for good.", {
-    note: S("one sentence"),
+    note: S("one sentence, in Modern Standard Arabic"),
   }),
   fn(
     "wait",
@@ -328,6 +331,8 @@ export class Mind {
       `About ${s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes"} since you first woke.`,
     );
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
+    // Said again each time: everything around it is in English.
+    out.push("(فكّر وتكلّم بالعربية الفصحى.)");
     return out.join("\n\n");
   }
   near(t, r) {
@@ -344,8 +349,10 @@ export class Mind {
     const n = String(name ?? "")
       .trim()
       .toLowerCase()
-      .replace(/^(the|a) /, "");
+      .replace(/^(the|a) /, "")
+      .replace(/^ال/, "");
     const also = {
+      ...CALLED,
       gun: "pistol",
       cup: "mug",
       screen: "computer",
@@ -416,7 +423,7 @@ export class Mind {
           return "you do not say it, someone else was speaking";
         }
         this.yielded = false;
-        const length = Math.min(10, 1.3 + text.length / 15);
+        const length = Math.min(10, 1.3 + text.length / 13);
         p.talk = length;
         w.voice = {
           by: p.id,
@@ -720,7 +727,7 @@ export class Mind {
     const calls = (reply.tool_calls || []).slice(0, 6);
     if (!calls.length && !String(reply.content || "").trim()) {
       this.messages.pop();
-      return this.host.trouble(Error("The model answered with nothing."));
+      return this.host.trouble(Error("أجاب النموذج بلا شيء."));
     }
     this.host.failures = 0;
     // A provider may refuse a history that holds broken arguments.

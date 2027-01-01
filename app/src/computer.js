@@ -57,7 +57,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
   }
   name(v) {
     const n = String(v || "program.js")
-      .replace(/[^\w .-]/g, "")
+      .replace(/[^\p{L}\p{N}_ .-]/gu, "")
       .trim()
       .slice(0, 40);
     return n in this.files || n.includes(".") ? n : (n || "program") + ".js";
@@ -196,6 +196,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
         g.fillText(t, x, y);
       };
     g.textBaseline = "alphabetic";
+    g.direction = "ltr";
     if (this.broken) {
       g.fillStyle = "#08090a";
       g.fillRect(0, 0, W, H);

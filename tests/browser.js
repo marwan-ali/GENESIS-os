@@ -121,7 +121,7 @@ const suites = {
       out.wrong = await act(0, "computer_write", { code: "room.creat()" });
       await act(0, "computer_write", { code: 'room.remove("ball")' });
       out.example = await act(0, "computer_run", { file: "example" });
-      out.cup = await act(0, "take", { target: "the cup" });
+      out.cup = await act(0, "take", { target: "الكوب" });
       out.swap = await act(0, "take", { target: "gun" });
       // Places stay known after turning away.
       await act(0, "walk_to", { target: "table" });
@@ -230,7 +230,7 @@ const suites = {
     await p.fill("#budget", "0.06");
     await p.click("#wake");
     await p.waitForFunction(
-      () => /limit/.test(document.querySelector("#notice").textContent),
+      () => /بلغ الإنفاق/.test(document.querySelector("#notice").textContent),
       null,
       { timeout: 45000 },
     );
@@ -268,6 +268,15 @@ const suites = {
       "they hear each other",
     );
     assert(!("reasoning" in seen.at(-1).body));
+    assert(seen.every(({ body }) => /الفصحى/.test(body.messages[0].content)));
+    // Nothing that happens reaches the viewer untranslated.
+    const deeds = await p.evaluate(() =>
+      [...document.querySelectorAll("#feed .did")].map((e) => e.textContent),
+    );
+    assert(
+      deeds.every((t) => !/[a-z]/i.test(t)),
+      deeds.join(),
+    );
     const kept = await p.evaluate(() =>
       JSON.stringify({ ...localStorage, ...sessionStorage }),
     );
@@ -288,7 +297,7 @@ const suites = {
     await p.fill("#key", "k");
     await p.click("#wake");
     await p.waitForFunction(
-      () => /six failures/.test(document.querySelector("#notice").textContent),
+      () => /ستة إخفاقات/.test(document.querySelector("#notice").textContent),
       null,
       { timeout: 45000 },
     );
@@ -317,12 +326,11 @@ const suites = {
     await p.fill("#key", "bad");
     await p.click("#wake");
     await p.waitForFunction(
-      () =>
-        /does not accept/.test(document.querySelector("#notice").textContent),
+      () => /لا يقبل/.test(document.querySelector("#notice").textContent),
       null,
       { timeout: 25000 },
     );
-    assert.equal(await p.textContent("#pause"), "Continue");
+    assert.equal(await p.textContent("#pause"), "متابعة العرض");
   },
 };
 const only = process.argv[2];

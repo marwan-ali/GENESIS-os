@@ -103,7 +103,7 @@ button:enabled {
   max-height: 46dvh;
   overflow-y: auto;
   border-radius: 8px;
-  background: var(--panel);
+  background: #151617f5;
 }
 #feed li {
   padding: 3px 0;
@@ -112,10 +112,6 @@ button:enabled {
 #feed .did,
 #feed .thought {
   color: var(--soft);
-}
-#feed .thought,
-#caption .thought {
-  font-style: italic;
 }
 #caption {
   padding: 0 4px;
@@ -139,12 +135,12 @@ button:enabled {
   font-size: 17px;
 }
 #caption .thought {
-  color: #ddd6c6;
+  color: #e3cfa6;
   margin-bottom: 4px;
 }
 #caption b {
   text-transform: capitalize;
-  margin-right: 3px;
+  margin-inline-end: 3px;
 }
 #pip {
   align-self: flex-start;
@@ -160,6 +156,9 @@ button:enabled {
 }
 #pip + #notice {
   margin-top: 8px;
+}
+#feed .thought {
+  color: #cdb98f;
 }
 #tools {
   display: flex;
@@ -224,7 +223,7 @@ button:enabled {
 }
 #tags b {
   text-transform: capitalize;
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 #start {
   position: fixed;
