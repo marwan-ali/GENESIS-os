@@ -869,6 +869,8 @@ const suites = {
         file: "no.js",
         code: 'console.log(Object.keys(room).join()); await room.exam({ hidden: "a*b" });',
       });
+      await a.act("computer_write", { file: "سري.txt", code: "لا شيء" });
+      out.own = await a.act("computer_read", { page: "سري.txt" });
       out.door = await a.act("computer_read", { page: "الملف المخفي" });
       out.memory = a.memory();
       b.person.die("blue");
@@ -901,7 +903,12 @@ console.log("right", r.right);`;
       return out;
     });
     await p.screenshot({ path: "artifacts/free.png" });
-    assert(/1 hidden file/.test(r.hint) && !/المخرج/.test(r.hint), r.hint);
+    assert(/You wrote this/.test(r.own), r.own);
+    // Only the sum gives it away.
+    assert(!/hidden|مخفي|المخرج/i.test(r.hint), r.hint);
+    const sizes = [...r.hint.matchAll(/(\d+) letters(?! used)/g)];
+    const used = +r.hint.match(/(\d+) letters used/)[1];
+    assert(used > sizes.reduce((n, m) => n + +m[1], 0) + 500, r.hint);
     assert(
       /hidden must be/.test(r.early) && !/create|exam,/.test(r.early),
       r.early,

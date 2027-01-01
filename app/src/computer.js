@@ -109,11 +109,15 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
   get help() {
     return this.free ? POWER : HELP;
   }
-  // The names to be seen. One file never shows its name by itself.
+  // Names and sizes. Nothing says that a file is missing from the list, only
+  // the sum does not add up.
   get listing() {
+    const size = (o) => Object.values(o).reduce((n, t) => n + t.length, 0);
     return [
-      ...Object.keys(this.files),
-      ...(DOOR in this.files ? [] : ["(1 hidden file)"]),
+      ...Object.entries(this.files).map(
+        ([n, t]) => `${n}   ${t.length} letters`,
+      ),
+      `Disk   ${size({ [DOOR]: DOOR_TEXT, ...this.files })} letters used`,
     ];
   }
   // What the computer does on its own.
@@ -226,7 +230,8 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     const p = String(v).toLowerCase();
     if (this.apps.includes(p) && p !== "editor") return p;
     if (this.chat && /يسمع|chat/.test(p)) return "chat";
-    if (/hidden|مخفي|المخرج/.test(p)) return DOOR;
+    if (this.name(v) in this.files) return this.name(v);
+    if (/hidden|secret|مخفي|سر[يّ]|المخرج/.test(p)) return DOOR;
     if (p.includes("اقرأ") || p.includes("unread")) return NOTE;
     return this.name(v);
   }
@@ -545,9 +550,7 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
         const names = this.listing;
         names.forEach((n, i) =>
           say(
-            n in this.files
-              ? "▤  " + n + "   " + this.files[n].length + " letters"
-              : n,
+            i < names.length - 1 ? "▤  " + n : n,
             x + 20 + (two ? 0 : (i % 2) * 420),
             y + 78 + (two ? i * 17 : Math.floor(i / 2) * 32),
           ),
