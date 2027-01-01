@@ -15,7 +15,10 @@ room.say("text")                 the speaker says it aloud
 
 It can wait, repeat, or answer what happens:
 room.after(ms, fn)     room.every(ms, fn)
-room.on("shot" | "speech" | "touch" | "death", fn)
+room.on("death", (e) => ...)     e.who
+room.on("shot", (e) => ...)      e.by  e.hit
+room.on("speech", (e) => ...)    e.by  e.text
+room.on("touch", (e) => ...)     e.by  e.thing
 
 It knows who is here and where everything is:
 room.people()   room.things()   room.get(name)   room.time

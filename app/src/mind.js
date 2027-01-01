@@ -397,7 +397,7 @@ export class Mind {
                 ? `on, the screen reads "${TITLE}"`
                 : "on") +
             (this.computer.dawn && !this.computer.broken
-              ? `, a clock in its corner counts down: ${this.computer.dawn}`
+              ? `, a clock in its corner counts down, ${this.computer.dawn.replace(":", " min ")} s left`
               : ""),
         t.holdable && "you can pick it up",
         /^(chair|mattress)/.test(t.id) && "you can sit on it",
@@ -441,7 +441,10 @@ export class Mind {
           known.slice(0, 16).join("; ") +
           ".",
       );
-    const body = [`You are ${p.posture}`];
+    // Their own arms never show, so a body in the picture was taken for theirs.
+    const body = [
+      `You are ${p.skinName}, and your own body is not in the picture: any body you see is someone else. You are ${p.posture}`,
+    ];
     if (p.holding)
       body.push(
         `holding the ${p.holding.name}${p.holding.bullets !== undefined ? `, ${p.holding.bullets} bullets in it` : ""}`,
@@ -590,7 +593,9 @@ export class Mind {
         did("walks to " + o.id);
         return (await this.go(o))
           ? "you are at " + o.id
-          : "you cannot get closer to " + o.id;
+          : this.near(o, 1.8)
+            ? "you are near " + o.id + ", as close as you can get"
+            : "you cannot get closer to " + o.id;
       }
       case "walk": {
         const y = p.yaw - THREE.MathUtils.degToRad(+a.degrees || 0),
@@ -811,6 +816,13 @@ export class Mind {
     if (c.broken) throw Error("the screen is broken and dark");
     p.look = t;
     c.enter(p.id);
+    // What is unread is unread for each of them.
+    if (
+      action === "read" &&
+      !a.page &&
+      !this.moments.some((m) => m.text.includes(NOTE))
+    )
+      a = { page: NOTE };
     try {
       await p.pause(0.5);
       switch (action) {

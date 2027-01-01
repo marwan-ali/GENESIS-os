@@ -616,6 +616,57 @@ const suites = {
     assert(r.near > 0.6, "side by side: " + r.near);
     assert.deepEqual(p.errors, []);
   },
+  // Someone in the way slows a walk. It never holds a body for good.
+  async crowd() {
+    const p = await s.open(360, 740);
+    await p.click("#script");
+    await p.waitForFunction(() => genesis.minds.length === 2);
+    const r = await p.evaluate(async () => {
+      const {
+          minds: [a, b],
+          world: w,
+        } = genesis,
+        out = [];
+      for (const m of [a, b]) {
+        m.gone = true;
+        await m.person.wake().catch(() => {});
+        m.person.interrupt();
+        await m.person.stand();
+      }
+      const go = async (name, from, block, target, sit) => {
+        b.person.pos.set(from[0], 0, from[1]);
+        a.person.pos.set(block[0], 0, block[1]);
+        if (sit) await a.act("sit", { on: "chair" });
+        const t = w.time;
+        let text = null;
+        b.act("walk_to", { target }).then(
+          (x) => (text = x),
+          (e) => (text = e.message),
+        );
+        while (text === null && w.time - t < 12)
+          await new Promise((ok) => setTimeout(ok, 50));
+        out.push({ name, text, took: w.time - t });
+        b.person.interrupt();
+      };
+      await go("beside", [1.75, 0], [2.339, -0.443], "computer");
+      await go("through", [-1, 0.5], [0.6, 0.5], "chair");
+      await go("seated", [2.3, -1.9], [2.2, -0.9], "computer", true);
+      // Pushed while inside the desk: never out through the wall.
+      await a.person.stand();
+      a.person.pos.set(3.15, 0, -0.9);
+      for (let i = 0; i < 80; i++) a.person.move(0.03, 0, []);
+      out.push({ name: "wall", x: a.person.pos.x });
+      return out;
+    });
+    console.log(JSON.stringify(r));
+    for (const x of r.slice(0, 3))
+      assert(
+        /^you are (at|near)/.test(x.text) && x.took < 8,
+        JSON.stringify(x),
+      );
+    assert(r[3].x < 3.5, "through the wall: " + r[3].x);
+    assert.deepEqual(p.errors, []);
+  },
   // One dies for the other. The other one is not free either.
   async gift() {
     let hold = false,
@@ -735,7 +786,7 @@ const suites = {
     assert(r.first > 590 && r.first < 600, "starts at " + r.first);
     assert(/2 minutes are left/.test(r.a) && /weaker/.test(r.b), r.a + r.b);
     assert(!/left until/.test(r.b), "only who read the file knows");
-    assert(/counts down: 1:5/.test(r.seen), r.seen);
+    assert(/counts down, 1 min 5/.test(r.seen), r.seen);
     await p.waitForTimeout(1200);
     await p.screenshot({ path: "artifacts/dusk.png" });
     await p.click("#screen");

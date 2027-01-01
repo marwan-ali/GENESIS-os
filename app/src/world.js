@@ -363,12 +363,12 @@ export class World {
     return out;
   }
   // A* on a 20 cm grid. Returns points, ending as near to the goal as possible.
-  path(from, to, y, skip) {
+  path(from, to, y, skip, bodies = []) {
     const R = 0.27,
       C = 0.2,
       N = 90,
       half = N / 2;
-    const obs = this.obstacles(y, skip);
+    const obs = [...this.obstacles(y, skip), ...bodies];
     const cell = (v) => Math.round(v / C) + half,
       at = (i) => (i - half) * C;
     const blocked = new Uint8Array(N * N);

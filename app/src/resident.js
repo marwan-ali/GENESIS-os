@@ -162,11 +162,32 @@ export class Resident {
       [x, z],
       this.pos.y,
       skip,
+      // Around whoever stands in between.
+      [...this.world.people.values()]
+        .filter((o) => o !== this && o.alive && o.posture !== "lying")
+        .map(({ pos }) => [
+          pos.x - 0.25,
+          pos.x + 0.25,
+          pos.z - 0.25,
+          pos.z + 0.25,
+        ]),
     );
     path.push([x, z]);
     this.play("Walking", { speed: 1.05 });
-    let stuck = 0;
-    const last = this.pos.clone();
+    // Counted by ground gained, not by movement: someone in the way pushes
+    // back, and a body could tread there forever.
+    let time = 0,
+      idle = 0,
+      best = Infinity;
+    const rest = () => {
+      let d = 0,
+        [x, z] = [this.pos.x, this.pos.z];
+      for (const [a, b] of path) {
+        d += Math.hypot(a - x, b - z);
+        [x, z] = [a, b];
+      }
+      return d;
+    };
     try {
       await this.until((dt) => {
         if (near() <= stop) return true;
@@ -188,12 +209,12 @@ export class Resident {
           Math.cos(want) * Math.min(v, d),
           skip,
         );
-        stuck =
-          last.distanceTo(this.pos) < 0.25 * dt && Math.abs(off) < 0.5
-            ? stuck + dt
-            : 0;
-        last.copy(this.pos);
-        return stuck > 0.7;
+        const left = rest();
+        if (left < best - 0.04 || Math.abs(off) > 0.5) {
+          best = Math.min(best, left);
+          idle = 0;
+        } else idle += dt;
+        return idle > 0.9 || (time += dt) > 25;
       });
     } finally {
       if (this.alive && this.posture === "standing") this.play("Idle");
@@ -203,13 +224,14 @@ export class Resident {
   move(dx, dz, skip) {
     const r = 0.22 * this.scale,
       obs = this.world.obstacles(this.pos.y, skip),
-      inside = (x, z) =>
-        obs.some(
-          (o) => x > o[0] - r && x < o[1] + r && z > o[2] - r && z < o[3] + r,
-        );
-    const was = inside(this.pos.x, this.pos.z);
-    if (was || !inside(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
-    if (was || !inside(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
+      within = (o, x, z) =>
+        x > o[0] - r && x < o[1] + r && z > o[2] - r && z < o[3] + r;
+    // Already inside one thing, a body may leave it, never enter another: that
+    // is how someone once went through the desk and then through the wall.
+    const ahead = obs.filter((o) => !within(o, this.pos.x, this.pos.z)),
+      open = (x, z) => !ahead.some((o) => within(o, x, z));
+    if (open(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
+    if (open(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
   }
   // Two bodies never share one place: whoever stands gives way.
   part(dt) {
