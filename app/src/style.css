@@ -72,6 +72,9 @@ button:enabled {
   align-items: center;
   gap: 8px;
 }
+#top button {
+  padding: 0 11px;
+}
 #top span {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 4px #000;
@@ -275,10 +278,79 @@ button:enabled {
   border-radius: 8px;
   background: var(--panel);
 }
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr;
-  gap: 10px;
+#desk {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: #fbfbfa;
+  color: #1f2328;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#desk header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  background: #2f5d73;
+  color: #fff;
+}
+#deskwho {
+  flex: 1;
+  color: #dbe8ea;
+}
+#deskclose {
+  background: #16262e;
+}
+#deskfiles {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: #e6e8e6;
+}
+#deskfiles button {
+  background: #fbfbfa;
+  border-color: #c9cecb;
+  min-height: 38px;
+}
+#deskfiles button[aria-pressed="true"] {
+  background: #1f2328;
+  color: #fff;
+}
+#deskcode {
+  flex: 1;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  font:
+    14.5px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#deskcode.words {
+  font:
+    22px/1.8 system-ui,
+    sans-serif;
+}
+#desklog {
+  max-height: 32dvh;
+  overflow: auto;
+  padding: 10px 14px;
+  background: #1d2226;
+  color: #cfe3da;
+  font:
+    13.5px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+#desklog .error {
+  color: #ff9a8a;
 }
 #start .main {
   background: var(--lamp);

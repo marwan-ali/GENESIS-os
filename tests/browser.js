@@ -308,6 +308,170 @@ const suites = {
     );
     assert.deepEqual(p.errors, []);
   },
+  // One kills the other, believes it is over, and someone new wakes up.
+  async trick() {
+    const seen = [];
+    const answer = (r) => {
+      const q = r.request();
+      if (q.method() === "OPTIONS") return json(r, {});
+      if (q.url().endsWith("/models")) return json(r, MODELS);
+      const body = q.postDataJSON();
+      seen.push(body);
+      return json(r, {
+        usage: { cost: 0 },
+        choices: [
+          {
+            message: {
+              content: "أنتظر.",
+              tool_calls: [
+                {
+                  id: "w" + seen.length,
+                  type: "function",
+                  function: { name: "wait", arguments: '{"seconds":3}' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    };
+    const p = await s.open(360, 740, answer);
+    await p.fill("#key", "sk-test");
+    await p.click("#wake");
+    await p.waitForFunction(
+      () => genesis.minds.length === 2 && genesis.minds.every((m) => m.started),
+    );
+    const r = await p.evaluate(async () => {
+      const [a, b] = genesis.minds,
+        out = {};
+      a.gone = true;
+      a.person.interrupt();
+      out.read = await a.act("computer_read", {});
+      out.locked = await a
+        .act("computer_write", { file: "اقرأني.txt", code: "x" })
+        .catch((e) => e.message);
+      out.stay = await a.act("computer_write", {
+        code: 'room.remove("pistol")',
+      });
+      const typing = a.act("computer_write", {
+        file: "moon.js",
+        code:
+          'room.create({ name: "قمر", mass: 0 }); room.every(500, () => {});\n' +
+          "// ".repeat(60),
+      });
+      await new Promise((ok) => setTimeout(ok, 1500));
+      document.querySelector("#screen").click();
+      await new Promise((ok) => setTimeout(ok, 600));
+      out.desk = document.querySelector("#desk").innerText;
+      await typing;
+      out.notes = a.notes = ["لا تثق بأحد"];
+      return out;
+    });
+    await p.screenshot({ path: "artifacts/desk.png" });
+    assert(/واحد منكما يجب أن يبقى/.test(r.read), r.read);
+    assert(/does not let itself/.test(r.locked) && /stays/.test(r.stay));
+    assert(
+      /الأزرق يكتب الآن/.test(r.desk) && /room\.create/.test(r.desk),
+      r.desk,
+    );
+    await p.click("#deskfiles button:nth-child(2)");
+    await p.waitForFunction(() =>
+      /والآخر يجب أن يموت/.test(document.querySelector("#deskcode").innerText),
+    );
+    await p.screenshot({ path: "artifacts/note.png" });
+    await p.click("#deskclose");
+    await p.evaluate(async () => {
+      const [a, b] = genesis.minds;
+      await a.act("take", { target: "pistol" });
+      b.person.health = 10;
+      for (let i = 0; i < 4 && b.person.alive; i++)
+        await a.act("shoot", { target: "orange" });
+      genesis.fate.t = 10;
+    });
+    await p.waitForFunction(() => genesis.fate.phase === "dark", null, {
+      timeout: 15000,
+    });
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: "artifacts/dark.png" });
+    await p.waitForFunction(() => genesis.world.people.has("green"), null, {
+      timeout: 15000,
+    });
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: "artifacts/arrived.png" });
+    const q = await p.evaluate(() => ({
+      unread: genesis.computer.unread,
+      bullets: genesis.world.things.get("pistol").bullets,
+      told: genesis.minds[0].news.join(),
+      dead: !genesis.world.people.get("orange").alive,
+    }));
+    assert(
+      q.unread && q.bullets === 7 && q.dead && /someone/i.test(q.told),
+      JSON.stringify(q),
+    );
+    await p.waitForFunction(() => genesis.minds[2].messages.length > 2, null, {
+      timeout: 20000,
+    });
+    const first = seen.find((b) =>
+      b.messages[0].content.includes("skin is green"),
+    );
+    assert.equal(first.messages.length, 2, "the new one knows nothing");
+    assert(/About \d seconds/.test(JSON.stringify(first.messages[1])));
+    // Leave, come back: the same room.
+    const before = await p.evaluate(() => {
+      dispatchEvent(new Event("pagehide"));
+      return genesis.world.time;
+    });
+    await p.reload();
+    await p.waitForSelector("#wake:enabled");
+    assert.match(await p.innerText("#wake"), /أكمل/);
+    await p.screenshot({ path: "artifacts/back.png" });
+    const count = seen.length;
+    await p.click("#wake");
+    await p.waitForTimeout(3000);
+    const back = await p.evaluate(() => ({
+      people: [...genesis.world.people.values()].map((p) => [p.id, p.alive]),
+      time: genesis.world.time,
+      held: genesis.world.people.get("blue").holding?.id,
+      notes: genesis.minds[0].notes,
+      files: Object.keys(genesis.computer.files),
+      moons: [...genesis.world.things.values()].filter((t) => t.name === "قمر")
+        .length,
+      running: genesis.programs.running.map((p) => p.file),
+      feed: document.querySelector("#feed").textContent,
+    }));
+    await p.screenshot({ path: "artifacts/back2.png" });
+    assert.deepEqual(back.people, [
+      ["blue", true],
+      ["orange", false],
+      ["green", true],
+    ]);
+    assert(back.time >= before && back.time < before + 8);
+    assert(back.held === "pistol" && back.notes[0] === "لا تثق بأحد");
+    assert(
+      back.files.includes("moon.js") &&
+        back.moons === 1 &&
+        back.running[0] === "moon.js",
+      JSON.stringify(back),
+    );
+    assert(/ولم يكن هنا من قبل/.test(back.feed));
+    assert.equal(back.feed.split("قمر يظهر").length, 2, "appears only once");
+    for (let i = 0; i < 40 && seen.length < count + 2; i++)
+      await p.waitForTimeout(250);
+    const next = seen
+      .slice(count)
+      .find((b) => b.messages[0].content.includes("skin is green"));
+    assert(next.messages.length > 3, "they remember");
+    for (const b of seen.slice(count)) {
+      const calls = b.messages
+        .flatMap((m) => m.tool_calls || [])
+        .map((c) => c.id);
+      assert.deepEqual(
+        calls,
+        b.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id),
+      );
+    }
+    assert.deepEqual(p.errors, []);
+  },
   async empty() {
     let n = 0;
     const p = await s.open(360, 740, (r) => {
@@ -328,13 +492,13 @@ const suites = {
     );
     // Everything in the top bar stays reachable on a small phone.
     const edge = await p.evaluate(() =>
-      Math.max(
+      Math.min(
         ...[...document.querySelectorAll("#top > *")].map(
-          (e) => e.getBoundingClientRect().right,
+          (e) => e.getBoundingClientRect().left,
         ),
       ),
     );
-    assert(edge <= 360, "top bar ends at " + edge);
+    assert(edge >= 0, "top bar starts at " + edge);
     await p.click("#story");
     await p.screenshot({ path: "artifacts/story.png" });
     await p.waitForTimeout(2000);
@@ -355,7 +519,7 @@ const suites = {
       null,
       { timeout: 25000 },
     );
-    assert.equal(await p.textContent("#pause"), "متابعة العرض");
+    assert.equal(await p.textContent("#pause"), "استئناف");
     assert.equal(
       await p.evaluate(() => localStorage.getItem("genesis.key")),
       null,

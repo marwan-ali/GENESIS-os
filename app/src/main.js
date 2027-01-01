@@ -9,37 +9,27 @@ import { Computer } from "./computer.js";
 import { Mind } from "./mind.js";
 import { DeepSeek, FALLBACK, Script, models } from "./provider.js";
 import * as sound from "./sound.js";
+import { HELP } from "./computer.js";
+import { pack, readable, unpack } from "./save.js";
 import { DOING, deed, word } from "./arabic.js";
 const $ = (id) => document.getElementById(id);
+// The first two, then whoever comes after them.
 const CAST = [
-  {
-    id: "blue",
-    color: "#4f86b8",
-    position: [-1.95, 0.2, -1.75],
-    yaw: Math.PI / 2,
-    pitch: 0.8,
-  },
-  {
-    id: "orange",
-    color: "#d07a3c",
-    position: [-1.95, 0.2, 1.75],
-    yaw: Math.PI / 2,
-    pitch: 1.2,
-  },
-  {
-    id: "green",
-    color: "#6f9a5b",
-    position: [0.4, 0, -2.2],
-    yaw: -Math.PI / 2,
-    pitch: 1,
-  },
-  {
-    id: "violet",
-    color: "#8b6fb3",
-    position: [2.3, 0, 1.3],
-    yaw: Math.PI,
-    pitch: 1.35,
-  },
+  ["blue", "#4f86b8", 0.8],
+  ["orange", "#d07a3c", 1.2],
+  ["green", "#6f9a5b", 1],
+  ["violet", "#8b6fb3", 1.35],
+  ["red", "#b5443c", 0.7],
+  ["yellow", "#d9b43a", 1.15],
+  ["white", "#dcdad2", 0.95],
+  ["pink", "#d18aa0", 1.4],
+  ["brown", "#7d5a43", 0.65],
+  ["turquoise", "#3f9c98", 1.05],
+  ["black", "#34363a", 0.6],
+].map(([id, color, pitch]) => ({ id, color, pitch }));
+const BEDS = [
+  [-1.95, 0.2, -1.75],
+  [-1.95, 0.2, 1.75],
 ];
 const renderer = new THREE.WebGLRenderer({
   canvas: $("view"),
@@ -89,6 +79,10 @@ const story = [],
 function record(kind, who, text) {
   if (kind === "did") text = deed(text);
   story.push({ t: world.time, kind, who, text });
+  line(kind, who, text);
+  if (kind === "did") tell(who, { did: text });
+}
+function line(kind, who, text) {
   const li = document.createElement("li");
   li.className = kind;
   const b = document.createElement("b");
@@ -100,7 +94,6 @@ function record(kind, who, text) {
   feed.append(li);
   while (feed.children.length > 400) feed.firstChild.remove();
   if (low) feed.scrollTop = feed.scrollHeight;
-  if (kind === "did") tell(who, { did: text });
 }
 // The caption holds one moment at a time: who, what they think, say or do.
 const caption = { until: 0 },
@@ -176,8 +169,8 @@ world.on((type, d) => {
     case "death":
       sound.thud();
       record("did", d.id, "falls and does not move");
-      if (![...world.people.values()].some((p) => p.alive))
-        notice("لم يبقَ أحد.");
+      if (![...world.people.values()].some((p) => p.alive)) end();
+      else setTimeout(copyStory);
       return refresh();
     case "revived":
       $("notice").hidden = true;
@@ -316,7 +309,6 @@ function refresh() {
       ["follow", "متابعة"],
       ["room", "الغرفة"],
       ...[...world.people.values()].map((p) => [p.id, word(p.id)]),
-      ["screen", "الشاشة"],
     ];
   if (nav.children.length !== list.length) {
     nav.replaceChildren(
@@ -360,12 +352,11 @@ let paused = true,
   budget = Infinity;
 function setPaused(v) {
   paused = v;
-  $("pause").textContent = v ? "متابعة العرض" : "إيقاف";
+  $("pause").textContent = v ? "استئناف" : "إيقاف";
   if (v) window.speechSynthesis?.cancel();
   else waiting.splice(0).forEach((f) => f());
 }
 const host = {
-  ended: false,
   running: () =>
     paused ? new Promise((ok) => waiting.push(ok)) : Promise.resolve(),
   changed: refresh,
@@ -410,28 +401,214 @@ const host = {
     notice("");
   },
 };
-function begin(provider, count) {
-  for (const c of CAST.slice(0, count)) {
-    const p = new Resident(world, begin.gltf, c);
-    p.skinName = c.id;
-    minds.push(new Mind({ person: p, world, computer, provider, eyes, host }));
-  }
+// ---- who is here
+let used = [],
+  provider;
+function wake(c, at) {
+  const p = new Resident(world, begin.gltf, {
+    ...c,
+    position: at,
+    yaw: Math.PI / 2,
+  });
+  p.skinName = c.id;
+  used.push(c.id);
+  return think(p);
+}
+function think(person) {
+  const m = new Mind({ person, world, computer, provider, eyes, host });
+  minds.push(m);
+  return m;
+}
+function begin(who, saved) {
+  provider = who;
+  if (saved) {
+    unpack(saved, { world, lights, computer, programs, gltf: begin.gltf });
+    used = saved.used;
+    for (const s of saved.minds) think(world.people.get(s.id)).restore(s);
+    for (const e of saved.story) {
+      story.push(e);
+      if (e.kind !== "act") line(e.kind, e.who, e.text);
+    }
+  } else BEDS.forEach((at, i) => wake(CAST[i], at));
   $("start").hidden = true;
   $("ui").hidden = false;
   sound.unlock();
   setPaused(false);
   refresh();
   minds.forEach((m, i) =>
-    setTimeout(() => m.live(), 1200 + i * 1700 + Math.random() * 900),
+    setTimeout(() => m.live(), (saved ? 300 : 1200) + i * 1700),
   );
+}
+// Whoever kills to be the last one is left alone just long enough to believe
+// it. Then the light goes out, and someone who knows nothing wakes up.
+const fate = { phase: "", t: 0 };
+function decide(dt) {
+  const all = [...world.people.values()],
+    alive = all.filter((p) => p.alive);
+  fate.t += dt;
+  if (fate.phase === "dark") {
+    if (fate.t < 2.6) return;
+    const { who, bed } = arrive(all);
+    lights.state.dark = false;
+    fate.phase = "";
+    fate.t = 0;
+    record("did", who.person.id, "is lying on the " + bed);
+    world.emit("arrived", { id: who.person.id, bed });
+    Object.assign(focus, { id: who.person.id, until: world.time + 5 });
+    setTimeout(() => who.live(), 3500);
+    return refresh();
+  }
+  if (alive.length !== 1) return (fate.t = 0);
+  if (fate.t < 14) return;
+  fate.phase = "dark";
+  fate.t = 0;
+  lights.state.dark = true;
+  sound.click();
+  record("did", "lamp", "goes out");
+  world.emit("dark", {});
+}
+function arrive(all) {
+  // The dead stay where they fell. Only the oldest ones are gone.
+  const dead = all.filter((p) => !p.alive).sort((a, b) => a.died - b.died);
+  for (const p of dead.slice(0, -2)) {
+    p.leave();
+    const i = minds.findIndex((m) => m.person === p);
+    minds.splice(i, 1)[0].gone = true;
+    names.get(p.id)?.remove();
+    names.delete(p.id);
+    if (view === p.id) setView("follow");
+  }
+  computer.renew();
+  const lamp = world.things.get("lamp"),
+    gun = world.things.get("pistol");
+  if (lamp) lamp.broken = false;
+  if (lights.state.intensity < 0.4) lights.state.intensity = 1;
+  gun.bullets = 7;
+  const room = (at) =>
+    Math.min(
+      ...[...world.people.values()].map((p) =>
+        Math.hypot(p.pos.x - at[0], p.pos.z - at[2]),
+      ),
+    );
+  const beds = [...world.things.values()]
+    .filter((t) => t.name === "mattress")
+    .map((t) => [
+      t.position[0] + 0.45,
+      t.position[1] + t.size[1] / 2,
+      t.position[2],
+    ]);
+  const at = [...beds].sort((a, b) => room(b) - room(a))[0];
+  const free = CAST.filter((c) => !world.people.has(c.id));
+  const c = free.find((c) => !used.includes(c.id)) || free[0];
+  return { who: wake(c, at || [0.4, 0, -2.2]), bed: at ? "mattress" : "floor" };
+}
+function end() {
+  notice("لم يبقَ أحد. أعد تحميل الصفحة لتبدأ غرفة جديدة.");
+  keep.set("room", null);
+}
+// ---- their screen, readable
+let pinned = null,
+  shown = "";
+function openDesk(v) {
+  $("desk").hidden = !v;
+  shown = "";
+  if (v) pinned = null;
+}
+const STATUS = {
+  running: "يعمل الآن",
+  finished: "اكتمل",
+  crashed: "فشل",
+  stopped: "أُوقف",
+  frozen: "تجمّد فأُوقف",
+};
+function drawDesk() {
+  const c = computer,
+    file = pinned ?? (c.app === "editor" ? c.file : null),
+    typing = c.typed !== null && file === c.file,
+    run = programs.list.findLast((p) => p.file === file);
+  const body =
+    file !== null
+      ? ((typing ? c.typed : c.files[file]) ?? "")
+      : c.app === "help"
+        ? HELP
+        : c.app === "programs"
+          ? programs.list
+              .map((p) => `${p.file}: ${STATUS[p.status]}`)
+              .join("\n")
+          : c.app === "files"
+            ? Object.keys(c.files).join("\n")
+            : c.unread
+              ? "ملف واحد غير مقروء"
+              : "";
+  const who = c.broken
+    ? "الشاشة مكسورة"
+    : c.user
+      ? word(c.user) + (c.typed !== null ? " يكتب الآن" : " أمام الحاسوب")
+      : "لا أحد أمام الحاسوب";
+  const now = JSON.stringify([
+    file,
+    body.length,
+    typing,
+    who,
+    pinned,
+    run?.status,
+    run?.log.at(-1),
+    Object.keys(c.files),
+    programs.running.length,
+  ]);
+  if (now === shown) return;
+  shown = now;
+  $("deskwho").textContent = who;
+  $("deskfiles").replaceChildren(
+    ...[null, ...Object.keys(c.files)].map((f) => {
+      const b = document.createElement("button");
+      b.textContent =
+        f === null
+          ? "مباشر"
+          : (programs.running.some((p) => p.file === f) ? "▶ " : "") + f;
+      b.setAttribute("aria-pressed", f === pinned);
+      b.onclick = () => {
+        pinned = f;
+        shown = "";
+      };
+      return b;
+    }),
+  );
+  const code = $("deskcode"),
+    words = file === null ? c.app !== "help" : file.endsWith(".txt");
+  code.dir = words ? "rtl" : "ltr";
+  code.classList.toggle("words", words);
+  code.textContent = body + (typing ? "▌" : "");
+  if (typing) code.scrollTop = code.scrollHeight;
+  else if (drawDesk.file !== file) code.scrollTop = 0;
+  drawDesk.file = file;
+  $("desklog").hidden = !run || typing;
+  if (run) {
+    const s = document.createElement("b");
+    s.textContent = STATUS[run.status];
+    $("desklog").replaceChildren(
+      s,
+      ...run.log.map((l) => {
+        const e = document.createElement("div");
+        e.textContent = l.text;
+        if (l.error) e.className = "error";
+        return e;
+      }),
+    );
+  }
 }
 $("start").onsubmit = (e) => {
   e.preventDefault();
   const key = keep.get("key") || $("key").value.trim();
   if (!key) return $("key").focus();
+  let saved = readable(keep.get("room"));
+  if (saved && e.submitter?.id === "fresh") {
+    if (!confirm("ستُمحى الغرفة المحفوظة ومن فيها. هل تبدأ غرفة جديدة؟")) return;
+    saved = null;
+  }
   budget = Math.max(0.01, +$("budget").value || 0.25);
   const stayed = keep.set("key", key);
-  for (const id of ["count", "budget", "model"]) keep.set(id, $(id).value);
+  for (const id of ["budget", "model"]) keep.set(id, $(id).value);
   live = true;
   if (!stayed) notice("يمنع المتصفح الحفظ، فسيُطلب المفتاح في المرة القادمة.");
   $("cost").hidden = false;
@@ -451,7 +628,7 @@ $("start").onsubmit = (e) => {
         }
       },
     }),
-    +$("count").value,
+    saved,
   );
 };
 $("story").onclick = () => {
@@ -461,8 +638,9 @@ $("story").onclick = () => {
   $("feed").scrollTop = $("feed").scrollHeight;
 };
 $("pip").append(computer.canvas);
-$("pip").onclick = () => setView("screen");
-$("script").onclick = () => begin(new Script(), +$("count").value);
+$("pip").onclick = $("screen").onclick = () => openDesk(true);
+$("deskclose").onclick = () => openDesk(false);
+$("script").onclick = () => begin(new Script());
 $("pause").onclick = () => {
   if (paused) {
     while (spent >= budget)
@@ -522,8 +700,18 @@ const keep = {
 let live = false,
   copied = 0;
 function copyStory() {
-  if (!live || story.length === copied) return;
-  if (keep.set("story", storyText())) copied = story.length;
+  if (!live) return;
+  if (story.length !== copied && keep.set("story", storyText()))
+    copied = story.length;
+  const alive = [...world.people.values()].some((p) => p.alive);
+  // Never halfway through the dark: that is either before or after.
+  if (alive && fate.phase !== "dark")
+    keep.set(
+      "room",
+      JSON.stringify(
+        pack({ world, lights, computer, programs, minds, story, used }),
+      ),
+    );
 }
 setInterval(copyStory, 8000);
 addEventListener("pagehide", copyStory);
@@ -533,6 +721,9 @@ function showKept() {
   $("ask").hidden = !!key;
   if (key) $("tail").textContent = "…" + key.slice(-4);
   $("last").hidden = !keep.get("story");
+  const room = readable(keep.get("room"));
+  $("fresh").hidden = !room;
+  if (room) $("wake").textContent = `أكمل من حيث توقّفت (${time(room.time)})`;
 }
 $("forget").onclick = () => {
   keep.set("key", null);
@@ -540,7 +731,7 @@ $("forget").onclick = () => {
   $("key").focus();
 };
 $("last").onclick = () => download(keep.get("story"));
-for (const id of ["count", "budget"]) $(id).value = keep.get(id) || $(id).value;
+$("budget").value = keep.get("budget") || $("budget").value;
 showKept();
 // Hidden pages get no frames: stop the minds too, so nothing is spent unseen.
 let auto = false;
@@ -589,6 +780,7 @@ function frame(now) {
     world.step(dt);
     for (const p of world.people.values()) p.update(dt);
     programs.update(dt);
+    if (live) decide(dt);
     burn = Math.max(0, burn - dt * 9);
     flash.intensity = burn * 30;
     $("clock").textContent = time(world.time);
@@ -597,6 +789,8 @@ function frame(now) {
   computer.draw();
   renderer.shadowMap.needsUpdate = frames % 3 === 0 || !!wanted.length;
   if (wanted.length) look(wanted.shift());
+  // Nobody sees the room behind the open screen: spare the phone.
+  if (!$("desk").hidden) return drawDesk();
   let cam = camera;
   const p = world.people.get(view);
   if (p) {
@@ -605,27 +799,13 @@ function frame(now) {
     eye.fov = camera.aspect < 1 ? 88 : 66;
     aimEye(p);
     p.root.visible = false;
-  } else if (view === "screen") {
-    const c = world.things.get("computer");
-    if (c) {
-      const half = Math.tan(THREE.MathUtils.degToRad(25)),
-        far = Math.max(0.3 / half, 0.43 / (half * camera.aspect));
-      camera.fov = 50;
-      camera.position.set(
-        c.position[0] - far,
-        c.position[1] + 0.09,
-        c.position[2],
-      );
-      camera.lookAt(c.position[0], c.position[1] + 0.05, c.position[2]);
-      camera.updateProjectionMatrix();
-    }
   } else if (view === "follow" && world.people.size) follow(dt);
   else orbit.update();
   renderer.render(scene, cam);
   if (p) p.root.visible = true;
   eye.fov = 74;
   tags(cam, p);
-  $("pip").hidden = !computer.user || view === "screen";
+  $("pip").hidden = !computer.user;
 }
 const names = new Map();
 function tags(cam, own) {
@@ -647,7 +827,7 @@ function tags(cam, own) {
       .copy(q.pos)
       .setY(q.pos.y + (q.posture === "standing" ? 1.78 : 1.35) * q.scale)
       .project(cam);
-    el.hidden = q === own || view === "screen" || point.z > 1;
+    el.hidden = q === own || point.z > 1;
     if (el.hidden) continue;
     const m = minds.find((m) => m.person === q),
       text = !q.alive
@@ -698,7 +878,7 @@ new GLTFLoader().load(
   "robot.glb",
   (g) => {
     begin.gltf = g;
-    $("wake").disabled = $("script").disabled = false;
+    $("wake").disabled = $("script").disabled = $("fresh").disabled = false;
   },
   undefined,
   () => alert("لم تُحمَّل الأجساد. أعد تحميل الصفحة."),
@@ -713,6 +893,7 @@ window.genesis = {
   minds,
   begin,
   setView,
+  fate,
   eyes,
   THREE,
 };

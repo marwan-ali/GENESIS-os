@@ -10,6 +10,8 @@ const said = [
   "gives the pistol to blue",
   "throws the mug at orange",
   "lies down",
+  "goes out",
+  "is lying on the mattress",
   "waves",
   "nods",
   "shakes their head",

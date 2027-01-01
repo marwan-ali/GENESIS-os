@@ -12,8 +12,8 @@
       content="يستيقظون في غرفة، ولا يخبرهم أحد لماذا."
     />
     <title>Genesis</title>
-    <script type="module" crossorigin src="./assets/index-DKYYZscT.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bvx_klF9.css">
+    <script type="module" crossorigin src="./assets/index-XucILMlj.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CbCRl2uC.css">
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -24,6 +24,7 @@
         <span id="cost" hidden></span>
         <span class="gap"></span>
         <button id="story" aria-pressed="false">القصة</button>
+        <button id="screen">الحاسوب</button>
         <button id="pause">إيقاف</button>
       </div>
       <button id="pip" aria-label="انظر إلى الشاشة" hidden></button>
@@ -39,6 +40,16 @@
         <nav id="views" aria-label="زاوية النظر"></nav>
       </section>
     </main>
+    <section id="desk" aria-label="شاشة الحاسوب" hidden>
+      <header>
+        <strong>الحاسوب</strong>
+        <span id="deskwho"></span>
+        <button id="deskclose">إغلاق</button>
+      </header>
+      <nav id="deskfiles" aria-label="الملفات"></nav>
+      <pre id="deskcode"></pre>
+      <div id="desklog" dir="ltr" hidden></div>
+    </section>
     <form id="start">
       <div>
         <h1>Genesis</h1>
@@ -61,25 +72,19 @@
             placeholder="sk-or-…"
         /></label>
         <label>نموذج DeepSeek<select id="model"></select></label>
-        <div class="pair">
-          <label
-            >عدد الساكنين<select id="count">
-              <option>2</option>
-              <option>3</option>
-              <option>4</option>
-            </select></label
-          >
-          <label
-            >حدّ الإنفاق بالدولار<input
-              id="budget"
-              type="number"
-              min="0.01"
-              step="0.01"
-              value="0.25"
-              inputmode="decimal"
-          /></label>
-        </div>
+
+        <label
+          >حدّ الإنفاق بالدولار<input
+            id="budget"
+            type="number"
+            min="0.01"
+            step="0.01"
+            value="0.25"
+            inputmode="decimal"
+        /></label>
+
         <button id="wake" class="main" disabled>أيقظهم</button>
+        <button id="fresh" disabled hidden>غرفة جديدة</button>
         <button id="script" type="button" disabled>
           شاهد مشهداً مكتوباً بلا مفتاح
         </button>

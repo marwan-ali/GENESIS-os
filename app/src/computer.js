@@ -27,6 +27,14 @@ room.on("shot" | "speech" | "touch" | "death", fn)
 
 [0, 0, 0] is the middle of the floor. y is up.
 The floor is 7 x 6 m and the ceiling is at 2.9 m.`;
+// The one thing they are told. It is not true: whoever is left alone is not
+// let out, someone new wakes up instead.
+export const NOTE = "اقرأني.txt";
+const NOTE_TEXT = `واحد منكما يجب أن يبقى.
+والآخر يجب أن يموت.
+
+ما دمتما اثنين، فلن يخرج أحد.
+ومن يبقى وحده، ينتهي حبسه.`;
 const APPS = ["editor", "files", "programs", "help"];
 export class Computer {
   constructor(world, programs) {
@@ -41,15 +49,26 @@ export class Computer {
     this.texture.generateMipmaps = true;
     this.texture.anisotropy = 4;
     this.files = {
+      [NOTE]: NOTE_TEXT,
       "example.js": `// A golden ball appears in the middle of the room.
 room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], color: "gold" });`,
     };
-    this.app = "help";
+    this.app = null;
+    this.unread = true;
     this.file = null;
     this.typed = null;
     this.user = null;
     this.dirty = true;
     world.on((t) => (t === "program" || t === "broken") && (this.dirty = true));
+  }
+  // Shown again to whoever comes next.
+  renew() {
+    const t = this.world.things.get("computer");
+    if (t) t.broken = false;
+    this.files[NOTE] = NOTE_TEXT;
+    this.app = null;
+    this.unread = true;
+    this.dirty = true;
   }
   get broken() {
     const t = this.world.things.get("computer");
@@ -62,11 +81,21 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
       .slice(0, 40);
     return n in this.files || n.includes(".") ? n : (n || "program") + ".js";
   }
+  // Without a choice, whatever is waiting to be read.
+  page(v) {
+    if (!v) return this.unread ? NOTE : "help";
+    const p = String(v).toLowerCase();
+    if (APPS.includes(p) && p !== "editor") return p;
+    if (p.includes("اقرأ") || p.includes("unread")) return NOTE;
+    return this.name(v);
+  }
   read(page) {
-    const p = String(page || "help").toLowerCase();
-    if (APPS.includes(p) && p !== "editor") this.open(p);
-    else this.open("editor", this.name(page));
-    this.dirty = true;
+    if (APPS.includes(page)) this.open(page);
+    else this.open("editor", page);
+    if (page === NOTE) {
+      this.unread = false;
+      return "It says: " + this.files[NOTE];
+    }
     return "you read it";
   }
   open(app, file) {
@@ -86,12 +115,13 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
     file = this.name(file);
     if (typeof text !== "string" || !text) throw Error("nothing to write");
     if (text.length > 8000) throw Error("the file is too long");
+    if (file === NOTE) throw Error("the file does not let itself be changed");
     if (!(file in this.files) && Object.keys(this.files).length >= 30)
       throw Error("the disk is full");
     this.app = "editor";
     this.file = file;
     let n = 0;
-    const speed = Math.max(70, text.length / 9);
+    const speed = Math.max(45, text.length / 14);
     this.typed = "";
     try {
       await person.until((dt) => {
@@ -112,6 +142,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
   async run(file, person) {
     file = this.name(file || this.file);
     if (!(file in this.files)) throw Error("there is no file " + file);
+    if (file.endsWith(".txt")) throw Error("it is not a program, only words");
     this.app = "editor";
     this.file = file;
     this.world.emit("ran", { by: person.id, file });
@@ -146,7 +177,11 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
   text() {
     const files = Object.keys(this.files).join(", ") || "no files";
     const run = this.programs.running.map((p) => p.file).join(", ");
-    let body = "The desktop. Icons: " + APPS.join(", ") + ".";
+    let body =
+      (this.unread
+        ? `A window in the middle of the screen: one unread file, ${NOTE}.`
+        : "The desktop.") +
+      ` Icons: ${APPS.join(", ")}. At the edge of the screen: ${TITLE} (see help).`;
     if (this.app === "help") body = "Window: help\n" + HELP;
     if (this.app === "files") body = "Window: files\n" + files;
     if (this.app === "programs")
@@ -249,6 +284,23 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
       "#dfeae9",
       "17px system-ui, sans-serif",
     );
+    if (!this.app) {
+      round(214, 150, 700, 300, 16, "#00000040");
+      round(210, 144, 700, 300, 16, "#fbfbfa");
+      round(210, 144, 700, 44, [16, 16, 0, 0], "#e6e8e6");
+      g.textAlign = "center";
+      if (this.unread) {
+        say(
+          "ملف واحد غير مقروء",
+          560,
+          284,
+          "#1f2328",
+          "600 46px system-ui, sans-serif",
+        );
+        say(NOTE, 560, 352, "#a33a2a", "600 38px system-ui, sans-serif");
+      } else say(TITLE, 560, 310, "#1f2328", "600 22px system-ui, sans-serif");
+      g.textAlign = "left";
+    }
     if (this.app) {
       const x = 124,
         y = 22,

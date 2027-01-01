@@ -145,24 +145,6 @@ console.log("made", id);`,
     ],
     ["", act("sit", { on: "mattress_2" }), act("wait", { seconds: 20 })],
   ],
-  [
-    ["سأبقى ساكناً. لم يرياني بعد.", act("wait", { seconds: 9 })],
-    [
-      "",
-      act("walk_to", { target: "mug" }),
-      act("take", { target: "mug" }),
-      act("say", { text: "فارغ. طبعاً." }),
-    ],
-    ["", act("wait", { seconds: 25 })],
-  ],
-  [
-    [
-      "الجدار بارد.",
-      act("walk_to", { target: "wall_north" }),
-      act("touch", { target: "wall_north" }),
-    ],
-    ["", act("sit", { on: "floor" }), act("wait", { seconds: 25 })],
-  ],
 ];
 export class Script {
   constructor() {

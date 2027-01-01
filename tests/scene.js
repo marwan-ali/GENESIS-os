@@ -17,7 +17,7 @@ await p.click("#story");
 await p.click('[data-view="blue"]');
 await p.waitForTimeout(900);
 await shot("blue");
-await p.click('[data-view="screen"]');
+await p.click("#screen");
 await p.waitForTimeout(900);
 await shot("screen");
 console.log(

@@ -39,7 +39,7 @@ export class Programs {
   get running() {
     return this.list.filter((p) => p.status === "running");
   }
-  async start(file, code, by) {
+  async start(file, code, by, quiet) {
     await this.ready;
     for (const p of this.running) if (p.file === file) this.stop(p.id);
     if (this.running.length >= MAX)
@@ -48,6 +48,8 @@ export class Programs {
       id: "program_" + ++this.seq,
       file,
       by,
+      code,
+      quiet,
       status: "running",
       log: [],
       effects: [],
@@ -66,6 +68,7 @@ export class Programs {
       p.settled = ok;
       setTimeout(ok, 700);
     });
+    p.quiet = false;
     return p;
   }
   stop(id, status = "stopped") {
@@ -129,8 +132,12 @@ export class Programs {
   exec([op, a, b], p) {
     const w = this.world;
     switch (op) {
-      case "create":
-        return w.create(a);
+      case "create": {
+        // After a reload its things come back, they do not appear anew.
+        const id = w.create(a, p.quiet);
+        w.things.get(id).by = p.file;
+        return id;
+      }
       case "change":
         return w.change(String(a), b);
       case "remove":

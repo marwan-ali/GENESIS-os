@@ -442,12 +442,12 @@ export function light(scene, world) {
   const glows = [0, 1, 2].map(() => new THREE.PointLight("#fff", 0, 7, 2));
   const screen = new THREE.PointLight("#d3e0f5", 0.9, 3, 2);
   scene.add(lamp, fill, screen, ...glows);
-  const state = { color: "#ffd9a3", intensity: 1 };
+  const state = { color: "#ffd9a3", intensity: 1, dark: false };
   return {
     state,
     update() {
       const t = world.things.get("lamp"),
-        on = t && !t.broken ? state.intensity : 0;
+        on = t && !t.broken && !state.dark ? state.intensity : 0;
       if (t) {
         lamp.position.fromArray(t.position);
         lamp.position.y -= 0.14;
@@ -456,7 +456,7 @@ export function light(scene, world) {
       }
       lamp.color.set(state.color);
       lamp.intensity = 26 * on;
-      fill.intensity = 0.12 + 0.43 * Math.min(on, 2);
+      fill.intensity = state.dark ? 0.015 : 0.12 + 0.43 * Math.min(on, 2);
       const c = world.things.get("computer");
       screen.intensity = c && !c.broken ? 0.9 : 0;
       if (c)

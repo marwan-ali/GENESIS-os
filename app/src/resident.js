@@ -63,6 +63,24 @@ export class Resident {
     world.people.set(id, this);
     this.place();
   }
+  restore(d) {
+    this.scale = d.scale;
+    this.health = d.health;
+    this.died = d.died;
+    this.posture = d.posture;
+    if (!this.alive || d.posture === "lying") return;
+    if (d.posture === "sitting") {
+      this.seat = d.seat;
+      const a = this.play("Sitting", { once: true, fade: 0 });
+      a.time = a.getClip().duration - 0.001;
+    } else this.play("Idle", { fade: 0 });
+  }
+  // Taken away for good.
+  leave() {
+    this.interrupt("gone");
+    this.world.people.delete(this.id);
+    this.world.scene.remove(this.root);
+  }
   get alive() {
     return this.health > 0;
   }
@@ -372,6 +390,7 @@ export class Resident {
   }
   die() {
     this.health = 0;
+    this.died = this.world.time;
     this.aim = this.look = null;
     this.interrupt("dead");
     this.onLeave?.();

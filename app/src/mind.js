@@ -1,11 +1,13 @@
 // One mind per body. It loops at its own pace: see, think, act. No turns.
 import * as THREE from "three";
-import { TITLE } from "./computer.js";
+import { NOTE, TITLE } from "./computer.js";
 import { CALLED } from "./arabic.js";
 // Nothing here hints at a purpose. Keep it that way.
 export const SYSTEM = (
   p,
 ) => `You wake up in a room. You do not know who you are, where this is, or why you are here. Nobody has told you anything, and nobody will.
+
+You are not an assistant, and there is nobody to please or to answer to. You are someone in a room, who wants to live and wants to get out. You may trust, doubt, lie or keep silent, as anyone would.
 
 You have a body, and its skin is ${p.skinName}. Each message gives you what your eyes see as a picture, and what you notice, hear and feel. Everything you do with your body goes through the tools, and it takes real time. Each tool walks you there and reaches by itself when it has to. Others keep living while you think.
 
@@ -79,7 +81,7 @@ export const TOOLS = [
   }),
   fn(
     "computer_read",
-    "Go to the computer and read it. Start with help: it says what the computer can do.",
+    "Go to the computer and read what is on it. Without a page you read the unread file, if there is one. The help page says what the computer can do.",
     { page: S("help, files, programs, or the name of a file") },
     [],
   ),
@@ -123,7 +125,39 @@ export class Mind {
     this.thought = "";
     this.state = "asleep";
     this.places = new Map();
+    this.born = world.time;
     world.on((type, d) => this.sense(type, d));
+  }
+  save() {
+    const messages = structuredClone(this.messages),
+      news = [...this.news];
+    // Mid-thought: the moment is told again. Mid-act: the act broke off.
+    if (messages.at(-1)?.role === "user") {
+      messages.pop();
+      news.unshift(...(this.told || []));
+    }
+    const i = messages.findLastIndex((m) => m.role === "assistant");
+    for (const c of messages[i]?.tool_calls || [])
+      if (!messages.some((m) => m.tool_call_id === c.id))
+        messages.push({
+          role: "tool",
+          tool_call_id: c.id,
+          content: "you are interrupted",
+        });
+    return {
+      id: this.person.id,
+      messages,
+      news,
+      notes: this.notes,
+      thought: this.thought,
+      places: [...this.places],
+      born: this.born,
+      started: !!this.started,
+    };
+  }
+  restore(s) {
+    const { id, places, ...rest } = s;
+    Object.assign(this, rest, { places: new Map(places) });
   }
   label(id) {
     return id === this.person.id ? "you" : id;
@@ -209,6 +243,15 @@ export class Mind {
         );
       case "speaker":
         return tell(`The computer says: "${d.text}"`, 1);
+      case "dark":
+        return tell("The light goes out. You see nothing but the screen.", 2);
+      case "arrived":
+        return d.id === me
+          ? 0
+          : tell(
+              `The light comes back. Someone is lying on the ${d.bed}: ${d.id}. They were not here before. You are not alone, and nothing has opened.`,
+              2,
+            );
       case "gravity":
         return tell("Your weight changes.", 2);
     }
@@ -250,7 +293,7 @@ export class Mind {
       w = this.world,
       out = [];
     this.knows = w.voice?.n || 0;
-    const news = this.news.splice(0).filter(Boolean);
+    const news = (this.told = this.news.splice(0).filter(Boolean));
     if (news.length) out.push(news.join("\n"));
     const see = [];
     for (const o of w.people.values())
@@ -272,9 +315,11 @@ export class Mind {
         t.id === "computer" &&
           (this.computer.broken
             ? "broken"
-            : this.computer.app === "help"
-              ? `on, the screen reads "${TITLE}"`
-              : "on"),
+            : this.computer.unread
+              ? `on, the screen says there is one unread file: ${NOTE}`
+              : this.computer.app === "help"
+                ? `on, the screen reads "${TITLE}"`
+                : "on"),
         t.holdable && "you can pick it up",
         /^(chair|mattress)/.test(t.id) && "you can sit on it",
       ].filter(Boolean);
@@ -326,7 +371,7 @@ export class Mind {
           : "On the screen:\n" + text,
       );
     }
-    const s = Math.floor(w.time);
+    const s = Math.floor(w.time - this.born);
     out.push(
       `About ${s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes"} since you first woke.`,
     );
@@ -643,9 +688,9 @@ export class Mind {
         case "read":
           w.emit("did", {
             by: p.id,
-            text: `reads ${a.page || "help"} on the computer`,
+            text: `reads ${c.page(a.page)} on the computer`,
           });
-          return c.read(a.page);
+          return c.read(c.page(a.page));
         case "write":
           return c.run(await c.write(a.file, a.code, p), p);
         case "run":
@@ -668,10 +713,11 @@ export class Mind {
   async live() {
     const p = this.person;
     this.state = "waking";
-    await p.wake().catch(() => {});
-    while (!this.host.ended) {
+    if (!this.started) await p.wake().catch(() => {});
+    this.started = true;
+    while (!this.gone) {
       await this.host.running();
-      if (this.host.ended) return;
+      if (this.gone) return;
       if (!p.alive) {
         this.state = "dead";
         await new Promise((ok) => setTimeout(ok, 400));
@@ -715,12 +761,7 @@ export class Mind {
       this.page = null;
       // Not understood: nothing was decided, so the moment is told again.
       this.messages.pop();
-      this.news.unshift(
-        ...text
-          .split("\n\nIn view:")[0]
-          .split("\n")
-          .filter((l) => l && !l.startsWith("In view:")),
-      );
+      this.news.unshift(...this.told);
       if (e.name !== "AbortError") await this.host.trouble(e);
       return;
     }

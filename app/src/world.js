@@ -171,7 +171,7 @@ export class World {
       }
     });
   }
-  create(spec) {
+  create(spec, quiet) {
     if (!spec || typeof spec !== "object") throw Error("create needs {…}");
     if (this.things.size >= LIMIT) throw Error("the room cannot hold more");
     const shape = spec.shape ?? "box";
@@ -198,7 +198,7 @@ export class World {
       text: spec.text == null ? undefined : String(spec.text).slice(0, 80),
     });
     if (spec.glow) this.change(id, { glow: spec.glow });
-    this.emit("appeared", { id, name: t.name });
+    if (!quiet) this.emit("appeared", { id, name: t.name });
     return id;
   }
   // "the Mug" and "mug" are the same thing to whoever writes.
@@ -268,6 +268,13 @@ export class World {
     if (this.people.has(id)) throw Error("a person cannot be removed");
     const t = this.things.get(id);
     if (!t) throw Error("there is no " + id);
+    // Without these two nothing here would mean anything.
+    if (id === "computer" || id === "pistol")
+      throw Error(`the ${id} flickers, and stays`);
+    this.drop(t);
+    this.emit("vanished", { id, name: t.name });
+  }
+  drop(t) {
     if (t.heldBy) this.people.get(t.heldBy).holding = null;
     if (t.body) this.physics.removeBody(t.body);
     this.scene.remove(t.mesh);
@@ -275,8 +282,7 @@ export class World {
       if (!t.built) o.geometry?.dispose();
       o.material?.map?.dispose?.();
     });
-    this.things.delete(id);
-    this.emit("vanished", { id, name: t.name });
+    this.things.delete(t.id);
   }
   setGravity(g) {
     this.gravity = num(g, -40, 40, "gravity");
