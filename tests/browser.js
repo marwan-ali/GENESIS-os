@@ -233,6 +233,10 @@ const suites = {
           .map((m) => m.tool_call_id);
       assert.deepEqual(calls, results);
     }
+    for (const c of seen
+      .at(-1)
+      .body.messages.flatMap((m) => m.tool_calls || []))
+      JSON.parse(c.function.arguments);
     assert(
       JSON.stringify(seen.at(-1).body.messages).includes("says: "),
       "they hear each other",
@@ -243,6 +247,27 @@ const suites = {
     );
     assert(!kept.includes("sk-test"));
     assert.deepEqual(p.errors, []);
+  },
+  async empty() {
+    let n = 0;
+    const p = await s.open(360, 740, (r) => {
+      if (r.request().method() === "OPTIONS") return json(r, {});
+      if (r.request().url().endsWith("/models")) return json(r, MODELS);
+      n++;
+      return json(r, {
+        usage: { cost: 0.0001 },
+        choices: [{ finish_reason: "length", message: { content: null } }],
+      });
+    });
+    await p.fill("#key", "k");
+    await p.click("#wake");
+    await p.waitForFunction(
+      () => /six failures/.test(document.querySelector("#notice").textContent),
+      null,
+      { timeout: 45000 },
+    );
+    await p.waitForTimeout(2000);
+    assert(n <= 7, "paid empty replies stop: " + n);
   },
   async key() {
     const p = await s.open(360, 740, (r) =>

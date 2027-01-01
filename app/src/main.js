@@ -328,7 +328,14 @@ const host = {
   thought(p, text) {
     record("thought", p.id, text);
   },
+  failures: 0,
   async trouble(e) {
+    // Paid or not, a fault that keeps coming back is for the viewer to see.
+    if (++host.failures >= 6) {
+      host.failures = 0;
+      notice("Stopped after six failures in a row. " + e.message);
+      return setPaused(true);
+    }
     const s = e.status;
     if (s === 401 || s === 402 || s === 403 || s === 404) {
       notice(
@@ -530,7 +537,6 @@ resize();
 home();
 computer.draw(true);
 requestAnimationFrame(frame);
-$("wake").disabled = $("script").disabled = true;
 const option = (id, label) => new Option(label, id);
 $("model").append(option(FALLBACK, FALLBACK.split("/")[1]));
 models()

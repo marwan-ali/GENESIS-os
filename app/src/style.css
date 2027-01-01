@@ -40,7 +40,11 @@ select {
   background: var(--panel);
   padding: 0 13px;
 }
-button {
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:enabled {
   cursor: pointer;
   white-space: nowrap;
 }

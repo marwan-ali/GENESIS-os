@@ -608,10 +608,24 @@ export class Mind {
       return;
     }
     const calls = (reply.tool_calls || []).slice(0, 6);
+    if (!calls.length && !String(reply.content || "").trim()) {
+      this.messages.pop();
+      return this.host.trouble(Error("The model answered with nothing."));
+    }
+    this.host.failures = 0;
+    // A provider may refuse a history that holds broken arguments.
+    const clean = calls.map((c) => {
+      try {
+        JSON.parse(c.function.arguments || "{}");
+        return c;
+      } catch {
+        return { ...c, function: { ...c.function, arguments: "{}" } };
+      }
+    });
     this.messages.push({
       role: "assistant",
       content: reply.content || "",
-      ...(calls.length ? { tool_calls: calls } : {}),
+      ...(calls.length ? { tool_calls: clean } : {}),
       ...(reply.reasoning_details
         ? { reasoning_details: reply.reasoning_details }
         : {}),
