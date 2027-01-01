@@ -322,7 +322,7 @@ const suites = {
         choices: [
           {
             message: {
-              content: "أنتظر.",
+              content: "أنتظر قليلاً. ".repeat(90) + "ثم أقرر.",
               tool_calls: [
                 {
                   id: "w" + seen.length,
@@ -364,11 +364,33 @@ const suites = {
       await new Promise((ok) => setTimeout(ok, 600));
       out.desk = document.querySelector("#desk").innerText;
       await typing;
+      out.mine = await a.act("computer_read", { page: "moon.js" });
+      // One body inside the other, next to a wall that is gone.
+      const { world: w } = genesis,
+        b2 = b.person;
+      w.remove("wall_east");
+      await a.person.stand();
+      b2.interrupt();
+      b2.pos.copy(a.person.pos);
+      await new Promise((ok) => setTimeout(ok, 1500));
+      out.apart = Math.hypot(
+        b2.pos.x - a.person.pos.x,
+        b2.pos.z - a.person.pos.z,
+      );
+      a.person.pos.set(2.6, 0, 2.4);
+      const way = w.path([2.6, 2.4], [2.9, -2.4], 0, []);
+      out.edge = Math.max(...way.map((q) => q[0]));
+      out.ways = way.length;
+      out.gone = a.observe();
       out.notes = a.notes = ["لا تثق بأحد"];
       return out;
     });
     await p.screenshot({ path: "artifacts/desk.png" });
     assert(/واحد منكما يجب أن يبقى/.test(r.read), r.read);
+    assert(/You wrote this file yourself/.test(r.mine), r.mine);
+    assert(r.apart > 0.6, "bodies share a place: " + r.apart);
+    assert(r.ways > 3 && r.edge <= 3.5, "a path over the edge: " + r.edge);
+    assert(/wall_east is gone/.test(r.gone), r.gone);
     assert(/does not let itself/.test(r.locked) && /stays/.test(r.stay));
     assert(
       /الأزرق يكتب الآن/.test(r.desk) && /room\.create/.test(r.desk),
@@ -411,6 +433,10 @@ const suites = {
     await p.waitForFunction(() => genesis.minds[2].messages.length > 2, null, {
       timeout: 20000,
     });
+    for (const b of seen)
+      for (const m of b.messages)
+        if (m.role === "assistant")
+          assert(m.content.length <= 300 && m.content.endsWith("ثم أقرر."));
     const first = seen.find((b) =>
       b.messages[0].content.includes("skin is green"),
     );

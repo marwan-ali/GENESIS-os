@@ -53,6 +53,7 @@ export class Computer {
       "example.js": `// A golden ball appears in the middle of the room.
 room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], color: "gold" });`,
     };
+    this.by = {};
     this.app = null;
     this.unread = true;
     this.file = null;
@@ -132,6 +133,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
         return n >= text.length;
       });
       this.files[file] = text;
+      this.by[file] = person.id;
       this.world.emit("wrote", { by: person.id, file, text });
     } finally {
       this.typed = null;
@@ -169,6 +171,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
   delete(file) {
     if (!(file in this.files)) throw Error("there is no file " + file);
     delete this.files[file];
+    delete this.by[file];
     if (this.file === file) this.file = null;
     this.dirty = true;
     return file + " is deleted";
@@ -193,7 +196,7 @@ room.create({ name: "ball", shape: "sphere", size: 0.4, position: [0, 1.5, 0], c
       body =
         "Window: editor" +
         (this.file
-          ? ` · ${this.file}\n${this.typed ?? this.files[this.file] ?? ""}`
+          ? ` · ${this.file}${this.by[this.file] ? `, written by ${this.by[this.file]}` : ""}\n${this.typed ?? this.files[this.file] ?? ""}`
           : "\n(empty, no file open)") +
         this.console();
     return (

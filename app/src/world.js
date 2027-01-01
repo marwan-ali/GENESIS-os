@@ -384,6 +384,15 @@ export class World {
           k++
         )
           blocked[k * N + i] = 1;
+    // No path leads over an edge. Who means to step off still can: the last
+    // step goes straight to where they want to be.
+    const firm = new Int8Array(N * N);
+    const closedOff = (n) => {
+      if (!firm[n])
+        firm[n] =
+          this.ground(at(n % N), at(Math.floor(n / N)), y) > y - 1 ? 1 : -1;
+      return blocked[n] || firm[n] < 0;
+    };
     const clamp = (v) => Math.max(0, Math.min(N - 1, v));
     const sx = clamp(cell(from[0])),
       sz = clamp(cell(from[1])),
@@ -415,15 +424,15 @@ export class World {
           if ((!dx && !dz) || x < 0 || z < 0 || x >= N || z >= N || closed[n])
             continue;
           // Starting inside furniture (a bed) must still allow getting out.
-          if (blocked[n] && !blocked[cur]) continue;
+          if (closedOff(n) && !closedOff(cur)) continue;
           if (
             dx &&
             dz &&
-            !blocked[cur] &&
-            (blocked[cz * N + x] || blocked[z * N + cx])
+            !closedOff(cur) &&
+            (closedOff(cz * N + x) || closedOff(z * N + cx))
           )
             continue;
-          const d = g[cur] + Math.hypot(dx, dz) * (blocked[n] ? 4 : 1);
+          const d = g[cur] + Math.hypot(dx, dz) * (closedOff(n) ? 4 : 1);
           if (d < g[n]) {
             g[n] = d;
             prev[n] = cur;

@@ -116,6 +116,14 @@ const side = (deg) => {
   return a < 40 ? "slightly " + s : a < 120 ? "to the " + s : "behind, " + s;
 };
 const KEEP = 36; // messages
+// Long thoughts breed longer ones, until a body stands still for a minute.
+// What it keeps of its own thinking is where the thought arrived.
+const brief = (t) => {
+  if (t.length <= 300) return t;
+  const end = t.slice(-300),
+    i = end.search(/[.!?؟\n]\s/);
+  return end.slice(i < 0 || i > 200 ? 0 : i + 1).trim();
+};
 export class Mind {
   constructor({ person, world, computer, provider, eyes, host }) {
     Object.assign(this, { person, world, computer, provider, eyes, host });
@@ -370,6 +378,17 @@ export class Mind {
         (more ? `; and ${more} more` : "") +
         ".",
     );
+    // Black in the picture could be a wall. This is not one.
+    for (const [id, x, z] of [
+      ["wall_north", 0, -3],
+      ["wall_south", 0, 3],
+      ["wall_west", -3.5, 0],
+      ["wall_east", 3.5, 0],
+    ])
+      if (!w.things.has(id))
+        out.push(
+          `The ${id} is gone, ${this.where({ position: [x, 1.4, z] })}: an open edge, and behind it only blackness with no floor.`,
+        );
     // A body knows what is behind its back, as it last saw it.
     const known = [];
     for (const o of [...w.people.values(), ...w.things.values()]) {
@@ -415,7 +434,7 @@ export class Mind {
     if (this.moments.length) out.push(this.memory());
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
     // Said again each time: everything around it is in English.
-    out.push("(فكّر وتكلّم بالعربية الفصحى.)");
+    out.push("(فكّر وتكلّم بالعربية الفصحى. والفكرة جملة أو جملتان، ثم افعل.)");
     return out.join("\n\n");
   }
   near(t, r) {
@@ -730,7 +749,16 @@ export class Mind {
           });
           if (c.page(a.page) === NOTE)
             this.mark(`you read ${NOTE} on the computer: ${c.files[NOTE]}`);
-          return c.read(c.page(a.page));
+          {
+            const page = c.page(a.page),
+              by = c.by[page];
+            return (
+              c.read(page) +
+              (by
+                ? `. ${by === p.id ? "You wrote this file yourself" : by + " wrote this file"}`
+                : "")
+            );
+          }
         case "write":
           return c.run(await c.write(a.file, a.code, p), p);
         case "run":
@@ -822,7 +850,7 @@ export class Mind {
     });
     this.messages.push({
       role: "assistant",
-      content: reply.content || "",
+      content: brief(String(reply.content || "").trim()),
       ...(calls.length ? { tool_calls: clean } : {}),
       ...(reply.reasoning_details
         ? { reasoning_details: reply.reasoning_details }

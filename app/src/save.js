@@ -51,6 +51,7 @@ export function pack({
     minds: minds.map((m) => m.save()),
     computer: {
       files: computer.files,
+      by: computer.by,
       app: computer.app,
       file: computer.file,
       unread: computer.unread,

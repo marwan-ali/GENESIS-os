@@ -211,6 +211,31 @@ export class Resident {
     if (was || !inside(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
     if (was || !inside(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
   }
+  // Two bodies never share one place: whoever stands gives way.
+  part(dt) {
+    if (!this.alive || this.posture !== "standing") return;
+    for (const o of this.world.people.values()) {
+      if (o === this || !o.alive || Math.abs(o.pos.y - this.pos.y) > 1)
+        continue;
+      let x = this.pos.x - o.pos.x,
+        z = this.pos.z - o.pos.z,
+        d = Math.hypot(x, z);
+      const room = 0.36 * (this.scale + o.scale);
+      if (d >= room) continue;
+      if (d < 0.01) {
+        // Exactly inside each other: each picks its own side.
+        const a = this.id < o.id ? 0.7 : 0.7 + Math.PI;
+        [x, z, d] = [Math.sin(a), Math.cos(a), 1];
+      }
+      const s = Math.min(1.5 * dt, room) / d,
+        g = this.world.ground(
+          this.pos.x + x * s,
+          this.pos.z + z * s,
+          this.pos.y,
+        );
+      if (g > this.pos.y - 1) this.move(x * s, z * s);
+    }
+  }
   async face(x, z) {
     if (this.posture === "lying") await this.wake();
     const want = Math.atan2(x - this.pos.x, z - this.pos.z);
@@ -508,6 +533,7 @@ export class Resident {
         j.ok();
       }
     }
+    this.part(dt);
     if (!this.seat) {
       const w = this.world,
         g = w.ground(this.pos.x, this.pos.z, this.pos.y);
