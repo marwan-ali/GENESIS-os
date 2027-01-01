@@ -46,7 +46,12 @@ export const TOOLS = [
     target: S("its name as listed"),
   }),
   fn("take", "Pick something up.", { target: S("its name as listed") }),
-  fn("put_down", "Put down what you hold."),
+  fn(
+    "put_down",
+    "Put down what you hold.",
+    { on: S("a thing to put it on, or floor") },
+    [],
+  ),
   fn("give", "Hand what you hold to someone.", { person: S("who") }),
   fn("throw", "Throw what you hold at something.", {
     target: S("its name as listed"),
@@ -99,7 +104,7 @@ export class Mind {
     this.news = ["You wake up."];
     this.thought = "";
     this.state = "asleep";
-    this.visited = false;
+    this.places = new Map();
     world.on((type, d) => this.sense(type, d));
   }
   label(id) {
@@ -249,6 +254,24 @@ export class Mind {
         (more ? `; and ${more} more` : "") +
         ".",
     );
+    // A body knows what is behind its back, as it last saw it.
+    const known = [];
+    for (const o of [...w.people.values(), ...w.things.values()]) {
+      if (o === p || shell.test(o.id)) continue;
+      if (o.heldBy) this.places.delete(o.id);
+      else if (this.canSee(o))
+        this.places.set(o.id, {
+          position: o.pos ? o.pos.toArray() : [...o.position],
+        });
+      else if (this.places.has(o.id))
+        known.push(`${o.id}, ${this.where(this.places.get(o.id))}`);
+    }
+    if (known.length)
+      out.push(
+        "Out of view, where you last saw it: " +
+          known.slice(0, 16).join("; ") +
+          ".",
+      );
     const body = [`You are ${p.posture}`];
     if (p.holding)
       body.push(
@@ -304,7 +327,7 @@ export class Mind {
   async go(o) {
     const [x, z] = this.spot(o);
     const r = o.pos
-      ? 0.95
+      ? 1.3
       : Math.max(
           0.75,
           Math.min(2.4, Math.hypot(o.size[0], o.size[2]) / 2 + 0.45),
@@ -386,10 +409,15 @@ export class Mind {
         );
       }
       case "put_down": {
-        const t = p.put();
-        did("puts down the " + t.name);
+        if (!p.holding) throw Error("your hands are empty");
+        const floor = !a.on || /floor/i.test(a.on),
+          o = floor ? null : this.find(a.on);
+        if (o?.pos) throw Error("use give to hand it to someone");
+        if (o && !(await this.go(o))) return "you cannot reach it";
+        const t = p.put(undefined, o);
+        did(`puts the ${t.name} on the ${o ? o.name : "floor"}`);
         await p.pause(0.4);
-        return "done";
+        return "it is on the " + (o ? o.name : "floor");
       }
       case "give": {
         const o = this.find(a.person);
@@ -486,6 +514,8 @@ export class Mind {
     const yaw = chair
       ? o.rotation[1] + Math.PI / 2
       : Math.atan2(p.pos.x - o.position[0], p.pos.z - o.position[2]);
+    // Eyes up, not on the seat underneath.
+    p.look = null;
     await p.sit({
       on: o.id,
       x: o.position[0] + (chair ? 0.02 : 0),
@@ -526,6 +556,10 @@ export class Mind {
       await p.pause(0.5);
       switch (a.action) {
         case "open":
+          w.emit("did", {
+            by: p.id,
+            text: "opens " + (a.app || "editor") + " on the computer",
+          });
           return c.open(a.app, a.file);
         case "write":
           return await c.write(a.file, a.text, p);
@@ -662,6 +696,7 @@ export class Mind {
         this.acting = this.woken = null;
         if (!this.broke) p.aim = null;
       }
+      this.host.acted(p, c.function, String(result));
       this.messages.push({
         role: "tool",
         tool_call_id: c.id,

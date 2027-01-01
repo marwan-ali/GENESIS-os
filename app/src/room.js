@@ -436,10 +436,10 @@ export function light(scene, world) {
   lamp.shadow.normalBias = 0.03;
   lamp.shadow.camera.near = 0.15;
   lamp.shadow.radius = 4;
-  const fill = new THREE.HemisphereLight("#aebbd0", "#6b5a48", 0.55);
+  const fill = new THREE.HemisphereLight("#c4c6c8", "#6b6258", 0.55);
   // A fixed pool: adding lights later would recompile every material.
   const glows = [0, 1, 2].map(() => new THREE.PointLight("#fff", 0, 7, 2));
-  const screen = new THREE.PointLight("#a9c4ff", 0.9, 3, 2);
+  const screen = new THREE.PointLight("#d3e0f5", 0.9, 3, 2);
   scene.add(lamp, fill, screen, ...glows);
   const state = { color: "#ffd9a3", intensity: 1 };
   return {

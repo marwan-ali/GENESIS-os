@@ -325,6 +325,19 @@ const host = {
   running: () =>
     paused ? new Promise((ok) => waiting.push(ok)) : Promise.resolve(),
   changed: refresh,
+  // The saved story also tells what the screen does not: every attempt.
+  acted(p, f, result) {
+    if (f.name === "say") return;
+    const a = String(f.arguments || "")
+      .replace(/\s+/g, " ")
+      .slice(0, 160);
+    story.push({
+      t: world.time,
+      kind: "act",
+      who: p.id,
+      text: `[${f.name} ${a}] ${result}`,
+    });
+  },
   thought(p, text) {
     record("thought", p.id, text);
   },
@@ -412,6 +425,10 @@ $("save").onclick = () => {
   );
   const files = Object.entries(computer.files).map(
     ([n, t]) => `\n--- ${n} ---\n${t}`,
+  );
+  lines.push(
+    "",
+    `${time(world.time)} in the room, $${spent.toFixed(4)} spent. ${$("notice").textContent}`,
   );
   const a = document.createElement("a");
   a.href = URL.createObjectURL(

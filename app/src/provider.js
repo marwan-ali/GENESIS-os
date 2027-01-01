@@ -137,7 +137,7 @@ console.log("made", id);`,
       "I want to know if it is real.",
       act("shoot", { target: "wall_south" }),
       act("say", { text: "It's real." }),
-      act("put_down"),
+      act("put_down", { on: "table" }),
     ],
     [
       "There is a light moving around us.",

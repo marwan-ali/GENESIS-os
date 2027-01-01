@@ -115,6 +115,17 @@ const suites = {
         action: "open",
         app: "help",
       });
+      await act(0, "sit", { on: "chair" });
+      await a.pause(1);
+      out.seated = minds[0].observe();
+      // Places stay known after turning away.
+      await act(0, "walk_to", { target: "table" });
+      await act(0, "put_down", { on: "table" });
+      minds[0].observe();
+      await act(0, "turn", { degrees: 180 });
+      out.memory = minds[0].observe();
+      await wait(800);
+      out.rest = w.things.get("pistol").position[1];
       w.change("orange", { health: 80 });
       out.revived = b.alive;
       return out;
@@ -132,6 +143,9 @@ const suites = {
       '["undefined","undefined","null","no net","no net"]',
     );
     assert.equal(r.loop, "frozen");
+    assert(/Out of view[^\n]*table, [\d.]+ m behind/.test(r.memory), r.memory);
+    assert(r.rest > 0.55 && r.rest < 0.65, "the pistol lies on the table");
+    assert(/In view:[^\n]*computer/.test(r.seated), r.seated);
     assert(r.big === 2 && !r.ceiling);
     assert(
       /not holding/.test(r.far) &&

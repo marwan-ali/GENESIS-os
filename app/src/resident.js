@@ -51,7 +51,7 @@ export class Resident {
       o.material.metalness = 0.1;
       o.material.roughness = 0.62;
       if (o.material.name === "Main") this.skin.push(o.material);
-      if (o.material.name === "Grey") o.material.color.set("#6d6a66");
+      if (o.material.name === "Grey") o.material.color.set("#3a3937");
       if (o.morphTargetDictionary) this.mask = o;
     });
     this.skin.forEach((m) => m.color.set(color));
@@ -271,15 +271,25 @@ export class Resident {
     this.holding = t;
     this.aim = null;
   }
-  put(velocity) {
+  put(velocity, on) {
     const t = this.holding;
     if (!t) throw Error("your hands are empty");
     this.holding = null;
     const f = this.forward(),
       reach = velocity ? 0.5 : 0.55;
-    const x = this.pos.x + f.x * reach,
+    let x = this.pos.x + f.x * reach,
       z = this.pos.z + f.z * reach;
-    const g = this.world.ground(x, z, this.pos.y + 0.8);
+    if (on) {
+      // The nearest spot that is well inside the surface.
+      const { c, h } = this.world.box(on),
+        near = (v, i) =>
+          THREE.MathUtils.clamp(v, c[i] - h[i] * 0.55, c[i] + h[i] * 0.55);
+      x = near(this.pos.x, 0);
+      z = near(this.pos.z, 2);
+    }
+    const g = on
+      ? on.position[1] + on.size[1] / 2
+      : this.world.ground(x, z, this.pos.y);
     const y = velocity
       ? this.pos.y + 1.2 * this.scale
       : (Number.isFinite(g) ? g : this.pos.y) + t.size[1] / 2 + 0.03;
