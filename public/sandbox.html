@@ -5,45 +5,32 @@
   content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 />
 <script>
-  // Loaded with sandbox="allow-scripts": opaque origin, no storage, no network.
-  // Holds the compiled interpreter so each program gets a fresh worker cheaply.
-  let port, url, module, assets;
+  // sandbox="allow-scripts": opaque origin. Only relays between page and workers.
+  let port, url;
   const workers = new Map();
-  onmessage = async (e) => {
+  onmessage = (e) => {
     if (e.source !== parent || port) return;
     port = e.ports[0];
-    port.onmessage = command;
-    const { script, wasm, ...rest } = e.data;
-    assets = rest;
-    url = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-    try {
-      module = await WebAssembly.compile(wasm);
-      port.postMessage({ type: "loaded" });
-    } catch (x) {
-      port.postMessage({ type: "failed", error: String(x) });
-    }
+    url = URL.createObjectURL(new Blob([e.data], { type: "text/javascript" }));
+    port.onmessage = ({ data: { op, id, data, ...rest } }) => {
+      if (op === "start") {
+        const w = new Worker(url);
+        workers.set(id, w);
+        w.onmessage = (m) => port.postMessage({ id, data: m.data });
+        w.onerror = (x) => {
+          x.preventDefault();
+          port.postMessage({
+            id,
+            data: { error: x.message || "failed", fatal: true },
+          });
+        };
+        w.postMessage({ id, ...rest });
+      }
+      if (op === "send") workers.get(id)?.postMessage(data);
+      if (op === "kill") {
+        workers.get(id)?.terminate();
+        workers.delete(id);
+      }
+    };
   };
-  function command({ data }) {
-    const { op, id } = data;
-    if (op === "boot") {
-      const w = new Worker(url);
-      workers.set(id, w);
-      w.onmessage = (e) =>
-        port.postMessage({ type: "worker", id, data: e.data });
-      w.onerror = (e) => {
-        e.preventDefault();
-        port.postMessage({
-          type: "worker",
-          id,
-          data: { error: e.message || "Worker failed" },
-        });
-      };
-      w.postMessage({ module, ramMB: data.ramMB, ...assets });
-    }
-    if (op === "exec") workers.get(id)?.postMessage(data.job);
-    if (op === "kill") {
-      workers.get(id)?.terminate();
-      workers.delete(id);
-    }
-  }
 </script>

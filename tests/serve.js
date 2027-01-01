@@ -1,5 +1,5 @@
-// Serves docs/ the way GitHub Pages does: static, under a sub-path.
-import { createServer } from "node:http";
+// Serves docs/ and returns a browser page factory.
+import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -7,39 +7,46 @@ const types = {
   ".html": "text/html",
   ".js": "text/javascript",
   ".css": "text/css",
-  ".wasm": "application/wasm",
-  ".json": "application/json",
 };
-export async function site() {
-  const hits = [];
-  const server = createServer(async (req, res) => {
-    hits.push(req.url);
-    let path = new URL(req.url, "http://x").pathname;
-    if (!path.startsWith("/GENESIS-os/")) return res.writeHead(404).end();
-    path = normalize(path.slice(11)).replace(/\/$/, "/index.html");
+export async function start() {
+  const server = http.createServer(async (q, r) => {
+    const path = normalize(new URL(q.url, "http://x").pathname);
     try {
-      const data = await readFile(join("docs", path));
-      res.writeHead(200, {
-        "Content-Type": types[extname(path)] || "application/octet-stream",
+      const body = await readFile(
+        join("docs", path === "/" ? "index.html" : path),
+      );
+      r.writeHead(200, {
+        "content-type":
+          types[path === "/" ? ".html" : extname(path)] ||
+          "application/octet-stream",
       });
-      res.end(data);
+      r.end(body);
     } catch {
-      res.writeHead(404).end();
+      r.writeHead(404).end();
     }
   });
-  server.on("upgrade", (req, socket) => {
-    hits.push(req.url);
-    socket.destroy();
-  });
-  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  await new Promise((ok) => server.listen(0, ok));
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || "/usr/bin/chromium",
-    args: ["--no-sandbox"],
+    executablePath: process.env.CHROME,
+    args: [
+      "--no-sandbox",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--ignore-gpu-blocklist",
+    ],
   });
   return {
+    url: `http://localhost:${server.address().port}/`,
     browser,
-    hits,
-    url: "http://127.0.0.1:" + server.address().port + "/GENESIS-os/",
+    async open(width, height, routes) {
+      const p = await browser.newPage({ viewport: { width, height } });
+      p.errors = [];
+      p.on("pageerror", (e) => p.errors.push(e.stack || String(e)));
+      await p.route("https://openrouter.ai/**", routes || ((r) => r.abort()));
+      await p.goto(this.url);
+      await p.waitForSelector("#script:enabled");
+      return p;
+    },
     async close() {
       await browser.close();
       server.close();

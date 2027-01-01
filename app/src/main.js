@@ -1,0 +1,570 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { World } from "./world.js";
+import { furnish, light } from "./room.js";
+import { Resident } from "./resident.js";
+import { Programs } from "./programs.js";
+import { Computer } from "./computer.js";
+import { Mind } from "./mind.js";
+import { DeepSeek, FALLBACK, Script, models } from "./provider.js";
+import * as sound from "./sound.js";
+const $ = (id) => document.getElementById(id);
+const CAST = [
+  {
+    id: "blue",
+    color: "#4f86b8",
+    position: [-1.95, 0.2, -1.75],
+    yaw: Math.PI / 2,
+    pitch: 0.8,
+  },
+  {
+    id: "orange",
+    color: "#d07a3c",
+    position: [-1.95, 0.2, 1.75],
+    yaw: Math.PI / 2,
+    pitch: 1.2,
+  },
+  {
+    id: "green",
+    color: "#6f9a5b",
+    position: [0.4, 0, -2.2],
+    yaw: -Math.PI / 2,
+    pitch: 1,
+  },
+  {
+    id: "violet",
+    color: "#8b6fb3",
+    position: [2.3, 0, 1.3],
+    yaw: Math.PI,
+    pitch: 1.35,
+  },
+];
+const renderer = new THREE.WebGLRenderer({
+  canvas: $("view"),
+  antialias: true,
+  powerPreference: "high-performance",
+});
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0e0f10");
+const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 120),
+  eye = new THREE.PerspectiveCamera(74, 4 / 3, 0.06, 120),
+  orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.minDistance = 1.2;
+orbit.maxDistance = 22;
+orbit.target.set(0, 1, 0);
+const world = new World(scene);
+const lights = {};
+const programs = new Programs(world, {
+  light(o) {
+    if (o.color !== undefined) {
+      if (!/^#?[\w(),.% ]+$/.test(o.color)) throw Error("unknown color");
+      lights.state.color = new THREE.Color(o.color).getStyle();
+    }
+    if (o.intensity !== undefined) {
+      if (!Number.isFinite(o.intensity))
+        throw Error("intensity must be a number");
+      lights.state.intensity = Math.max(0, Math.min(6, o.intensity));
+    }
+  },
+  sound: (hz, s) => sound.tone(hz, s),
+  speak: (text) => world.emit("speaker", { text }),
+});
+const computer = new Computer(world, programs);
+furnish(world, computer.texture);
+Object.assign(lights, light(scene, world));
+const flash = new THREE.PointLight("#ffd9a0", 0, 9, 2);
+scene.add(flash);
+// ---- what happened
+const story = [],
+  time = (s) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+function record(kind, who, text) {
+  story.push({ t: world.time, kind, who, text });
+  if (kind === "thought") return;
+  const li = document.createElement("li");
+  li.className = kind;
+  const b = document.createElement("b");
+  b.textContent = who;
+  b.style.color = world.people.get(who)?.color || "";
+  li.append(b, kind === "said" ? ": " + text : " " + text);
+  const feed = $("feed"),
+    low = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+  feed.append(li);
+  while (feed.children.length > 120) feed.firstChild.remove();
+  if (low) feed.scrollTop = feed.scrollHeight;
+}
+const bubbles = new Map();
+function bubble(id, text) {
+  bubbles.get(id)?.el.remove();
+  const el = document.createElement("div");
+  el.textContent = text;
+  el.hidden = true;
+  $("bubbles").append(el);
+  bubbles.set(id, { el, until: world.time + 2 + text.length / 14 });
+}
+const holes = [];
+const holeGeo = new THREE.CircleGeometry(0.014, 12),
+  holeMat = new THREE.MeshBasicMaterial({
+    color: "#0b0a09",
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+let burn = 0;
+world.on((type, d) => {
+  switch (type) {
+    case "said":
+      record("said", d.by, d.text);
+      bubble(d.by, d.text);
+      return sound.voice(d.text, CAST.find((c) => c.id === d.by).pitch);
+    case "speaker":
+      record("said", "computer", d.text);
+      return sound.voice(d.text, 0.4);
+    case "did":
+      return record("did", d.by, d.text);
+    case "wrote":
+      return record("did", d.by, "writes " + d.file);
+    case "ran":
+      return record("did", d.by, "runs " + d.file);
+    case "click":
+      sound.click();
+      return record("did", d.by, "pulls the trigger. It only clicks");
+    case "shot": {
+      sound.shot();
+      burn = 1;
+      flash.position.copy(d.from);
+      const { hit } = d;
+      record(
+        "did",
+        d.by,
+        "fires at " +
+          (hit?.person?.id ||
+            (hit?.thing ? "the " + hit.thing.name : "nothing")),
+      );
+      if (hit?.person) {
+        const k = (hit.point.y - hit.person.pos.y) / hit.person.scale;
+        hit.person.hurt(
+          k > 1.12 && hit.person.posture !== "lying" ? 100 : 55,
+          d.by,
+        );
+      } else if (hit?.thing) strike(hit, d.dir);
+      return;
+    }
+    case "death":
+      sound.thud();
+      record("did", d.id, "falls and does not move");
+      if (![...world.people.values()].some((p) => p.alive))
+        notice("No one is left.");
+      return refresh();
+    case "revived":
+      $("notice").hidden = true;
+      record("did", d.id, "opens their eyes again");
+      return refresh();
+    case "altered":
+      return refresh();
+    case "appeared":
+      return record("did", d.name, "appears");
+    case "vanished":
+      return record("did", d.name, "stops existing");
+    case "broken":
+      if (d.broken) sound.glass();
+      return record(
+        "did",
+        world.things.get(d.id)?.name || d.id,
+        d.broken ? "breaks" : "is whole again",
+      );
+  }
+});
+function strike({ thing, point, normal }, dir) {
+  if (["computer", "lamp"].includes(thing.id))
+    world.change(thing.id, { broken: true });
+  else if (thing.id === "mug") {
+    sound.glass();
+    return world.remove("mug");
+  }
+  if (thing.mass)
+    return world.change(thing.id, {
+      push: dir
+        .clone()
+        .multiplyScalar(5 / Math.sqrt(thing.mass))
+        .toArray(),
+    });
+  if (!normal) return;
+  const h = new THREE.Mesh(holeGeo, holeMat);
+  h.position.copy(point).addScaledVector(normal, 0.003);
+  h.lookAt(point.clone().add(normal));
+  thing.mesh.attach(h);
+  scene.updateMatrixWorld();
+  holes.push(h);
+  if (holes.length > 40) holes.shift().removeFromParent();
+}
+// ---- seeing
+// Drawn into a corner of the page's canvas and read back before the real
+// frame covers it, so a phone needs no second renderer.
+const snap = document.createElement("canvas");
+const wanted = [];
+const eyes = (p) => new Promise((ok) => wanted.push({ p, ok }));
+function aimEye(p) {
+  eye.position.copy(p.eye());
+  eye.up.set(0, 1, 0);
+  eye.lookAt(eye.position.clone().add(p.sight()));
+  eye.near = 0.06 * Math.max(0.3, p.scale);
+  eye.updateProjectionMatrix();
+}
+function look({ p, ok }) {
+  const r = renderer.getPixelRatio(),
+    c = renderer.domElement,
+    w = Math.min(512, c.width, Math.floor((c.height * 4) / 3)),
+    h = Math.floor((w * 3) / 4);
+  eye.aspect = 4 / 3;
+  aimEye(p);
+  p.root.visible = false;
+  renderer.setScissorTest(true);
+  renderer.setViewport(0, 0, w / r, h / r);
+  renderer.setScissor(0, 0, w / r, h / r);
+  renderer.render(scene, eye);
+  p.root.visible = true;
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, c.width / r, c.height / r);
+  snap.width = w;
+  snap.height = h;
+  snap.getContext("2d").drawImage(c, 0, c.height - h, w, h, 0, 0, w, h);
+  p.seen = snap.toDataURL("image/jpeg", 0.72);
+  ok(p.seen);
+}
+// ---- watching
+let view = "room";
+function setView(v) {
+  view = v;
+  orbit.enabled = v === "room";
+  if (v === "room") home();
+  refresh();
+}
+function home() {
+  // Fit the room by width on a tall phone, and leave the story room below it.
+  const tall = innerHeight > innerWidth;
+  camera.fov = tall ? 62 : 42;
+  const k = tall ? Math.max(1, 0.62 / (innerWidth / innerHeight)) : 1;
+  camera.position.set(
+    ...(tall ? [-4.6 * k, 9.4 * k, 6.4 * k] : [-5.2, 5.6, 7.4]),
+  );
+  orbit.target.set(tall ? 0.1 : 0.9, tall ? -1.3 : 0.6, 0.1);
+  camera.updateProjectionMatrix();
+}
+let minds = [];
+const DOING = {
+  thinking: "thinking",
+  dead: "dead",
+  waking: "waking up",
+  asleep: "asleep",
+  say: "speaking",
+  wait: "waiting",
+  use_computer: "at the computer",
+};
+function refresh() {
+  const nav = $("views"),
+    list = [
+      ["room", "Room"],
+      ...[...world.people.values()].map((p) => [p.id, p.id]),
+      ["screen", "Screen"],
+    ];
+  if (nav.children.length !== list.length) {
+    nav.replaceChildren(
+      ...list.map(([id, label]) => {
+        const b = document.createElement("button");
+        if (world.people.has(id)) b.append(document.createElement("i"));
+        b.append(label);
+        b.dataset.view = id;
+        b.onclick = () => setView(id);
+        return b;
+      }),
+    );
+  }
+  for (const b of nav.children) {
+    const p = world.people.get(b.dataset.view);
+    b.setAttribute("aria-pressed", b.dataset.view === view);
+    if (!p) continue;
+    b.firstChild.style.background = p.color;
+    b.classList.toggle("dead", !p.alive);
+  }
+  const m = minds.find((m) => m.person.id === view);
+  $("mind").hidden = !m;
+  if (m) {
+    const q = document.createElement("p"),
+      s = document.createElement("small");
+    q.textContent = m.thought || "…";
+    s.textContent =
+      "In their head. Now: " +
+      (DOING[m.state] || m.state.replace(/_/g, " ")) +
+      (m.notes.length ? ". Remembers: " + m.notes.join(" · ") : "");
+    $("mind").replaceChildren(q, s);
+  }
+}
+function notice(text) {
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+}
+let paused = true,
+  waiting = [],
+  spent = 0,
+  budget = Infinity;
+function setPaused(v) {
+  paused = v;
+  $("pause").textContent = v ? "Continue" : "Pause";
+  if (v) window.speechSynthesis?.cancel();
+  else waiting.splice(0).forEach((f) => f());
+}
+const host = {
+  ended: false,
+  running: () =>
+    paused ? new Promise((ok) => waiting.push(ok)) : Promise.resolve(),
+  changed: refresh,
+  thought(p, text) {
+    record("thought", p.id, text);
+  },
+  async trouble(e) {
+    const s = e.status;
+    if (s === 401 || s === 402 || s === 403 || s === 404) {
+      notice(
+        {
+          401: "OpenRouter does not accept this key.",
+          402: "The OpenRouter balance is used up.",
+        }[s] || e.message,
+      );
+      return setPaused(true);
+    }
+    notice("DeepSeek is not answering, trying again. " + e.message);
+    await new Promise((ok) => setTimeout(ok, s === 429 ? 8000 : 4000));
+    notice("");
+  },
+};
+function begin(provider, count) {
+  for (const c of CAST.slice(0, count)) {
+    const p = new Resident(world, begin.gltf, c);
+    p.skinName = c.id;
+    minds.push(new Mind({ person: p, world, computer, provider, eyes, host }));
+  }
+  $("start").hidden = true;
+  $("ui").hidden = false;
+  sound.unlock();
+  setPaused(false);
+  refresh();
+  minds.forEach((m, i) =>
+    setTimeout(() => m.live(), 1200 + i * 1700 + Math.random() * 900),
+  );
+}
+$("start").onsubmit = (e) => {
+  e.preventDefault();
+  const key = $("key").value.trim();
+  if (!key) return $("key").focus();
+  budget = Math.max(0.01, +$("budget").value || 0.25);
+  $("cost").hidden = false;
+  $("cost").textContent = "$0.000";
+  begin(
+    new DeepSeek({
+      key,
+      model: $("model").value,
+      onCost(c) {
+        spent += c;
+        $("cost").textContent = "$" + spent.toFixed(3);
+        if (spent >= budget && !paused) {
+          notice(
+            `The limit of $${budget} is reached. Continue adds the same again.`,
+          );
+          setPaused(true);
+        }
+      },
+    }),
+    +$("count").value,
+  );
+};
+$("script").onclick = () => begin(new Script(), +$("count").value);
+$("pause").onclick = () => {
+  if (paused) {
+    while (spent >= budget)
+      budget += Math.max(0.01, +$("budget").value || 0.25);
+    notice("");
+  }
+  setPaused(!paused);
+};
+$("mute").onclick = () => {
+  sound.mute(!sound.muted);
+  $("mute").textContent = sound.muted ? "Sound off" : "Sound on";
+  $("mute").setAttribute("aria-pressed", sound.muted);
+};
+$("save").onclick = () => {
+  const lines = story.map(
+    (e) =>
+      `${time(e.t)}  ${e.who} ${e.kind === "said" ? `says: "${e.text}"` : e.kind === "thought" ? `thinks: ${e.text}` : e.text}`,
+  );
+  const files = Object.entries(computer.files).map(
+    ([n, t]) => `\n--- ${n} ---\n${t}`,
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([[...lines, ...files].join("\n")], { type: "text/plain" }),
+  );
+  a.download = "genesis.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+// Hidden pages get no frames: stop the minds too, so nothing is spent unseen.
+let auto = false;
+document.addEventListener("visibilitychange", () => {
+  if ($("ui").hidden) return;
+  if (document.hidden && !paused) {
+    auto = true;
+    setPaused(true);
+  } else if (!document.hidden && auto) {
+    auto = false;
+    setPaused(false);
+  }
+});
+// ---- frames
+// Never so coarse that the residents go half blind.
+const least = () => Math.min(devicePixelRatio, Math.max(0.8, 440 / innerWidth));
+let ratio = Math.min(devicePixelRatio, 1.75);
+function resize() {
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", () => {
+  resize();
+  if (view === "room") home();
+});
+let last = performance.now(),
+  frames = 0,
+  slow = 0;
+const point = new THREE.Vector3();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = (now - last) / 1000,
+    dt = Math.min(0.1, real);
+  last = now;
+  frames++;
+  slow = slow * 0.97 + real * 0.03;
+  if (frames > 90 && slow > 0.036 && ratio > least()) {
+    ratio = Math.max(least(), ratio - 0.25);
+    frames = 0;
+    resize();
+  }
+  if (!paused) {
+    world.step(dt);
+    for (const p of world.people.values()) p.update(dt);
+    programs.update(dt);
+    burn = Math.max(0, burn - dt * 9);
+    flash.intensity = burn * 30;
+    $("clock").textContent = time(world.time);
+  }
+  lights.update();
+  computer.draw();
+  renderer.shadowMap.needsUpdate = frames % 3 === 0 || !!wanted.length;
+  if (wanted.length) look(wanted.shift());
+  let cam = camera;
+  const p = world.people.get(view);
+  if (p) {
+    cam = eye;
+    eye.aspect = camera.aspect;
+    eye.fov = camera.aspect < 1 ? 88 : 66;
+    aimEye(p);
+    p.root.visible = false;
+  } else if (view === "screen") {
+    const c = world.things.get("computer");
+    if (c) {
+      const half = Math.tan(THREE.MathUtils.degToRad(25)),
+        far = Math.max(0.3 / half, 0.43 / (half * camera.aspect));
+      camera.fov = 50;
+      camera.position.set(
+        c.position[0] - far,
+        c.position[1] + 0.09,
+        c.position[2],
+      );
+      camera.lookAt(c.position[0], c.position[1] + 0.05, c.position[2]);
+      camera.updateProjectionMatrix();
+    }
+  } else orbit.update();
+  renderer.render(scene, cam);
+  if (p) p.root.visible = true;
+  eye.fov = 74;
+  const taken = [];
+  for (const [id, b] of bubbles) {
+    const q = world.people.get(id);
+    if (world.time > b.until || !q) {
+      b.el.remove();
+      bubbles.delete(id);
+      continue;
+    }
+    point
+      .copy(q.pos)
+      .setY(q.pos.y + (q.posture === "standing" ? 1.78 : 1.3) * q.scale)
+      .project(cam);
+    b.el.hidden = p === q || view === "screen" || point.z > 1;
+    if (b.el.hidden) continue;
+    const h = b.el.offsetHeight,
+      w = b.el.offsetWidth,
+      x = Math.max(
+        8,
+        Math.min(innerWidth - w - 8, ((point.x + 1) / 2) * innerWidth - w / 2),
+      );
+    let y = Math.max(62, ((1 - point.y) / 2) * innerHeight - b.el.offsetHeight);
+    for (const o of taken)
+      if (
+        Math.abs(o.x - x) < Math.max(o.w, w) &&
+        y < o.y + o.h + 4 &&
+        y + h + 4 > o.y
+      )
+        y = o.y - h - 4;
+    taken.push({ x, y, w, h });
+    b.el.style.transform = `translate(${x}px, ${y}px)`;
+  }
+}
+resize();
+home();
+computer.draw(true);
+requestAnimationFrame(frame);
+$("wake").disabled = $("script").disabled = true;
+const option = (id, label) => new Option(label, id);
+$("model").append(option(FALLBACK, FALLBACK.split("/")[1]));
+models()
+  .then((list) => {
+    if (list.length)
+      $("model").replaceChildren(
+        ...list.map((m) =>
+          option(
+            m.id,
+            `${m.name.replace(/^DeepSeek: /, "")} ($${+m.in.toFixed(2)} / $${+m.out.toFixed(2)})`,
+          ),
+        ),
+      );
+  })
+  .catch(() => {});
+new GLTFLoader().load(
+  "robot.glb",
+  (g) => {
+    begin.gltf = g;
+    $("wake").disabled = $("script").disabled = false;
+  },
+  undefined,
+  () => alert("The bodies did not load. Reload the page."),
+);
+// For tests.
+window.genesis = {
+  camera,
+  orbit,
+  world,
+  programs,
+  computer,
+  minds,
+  begin,
+  setView,
+  eyes,
+  THREE,
+};

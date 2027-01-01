@@ -1,191 +1,272 @@
-// The published build on a phone-sized screen, end to end.
-import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { site } from "./serve.js";
-mkdirSync("artifacts", { recursive: true });
-const s = await site();
-try {
-  for (const [width, height] of [
-    [360, 800],
-    [1440, 844],
-  ]) {
-    const phone = width < 760,
-      context = await s.browser.newContext({
-        viewport: { width, height },
-        hasTouch: phone,
-        acceptDownloads: true,
-      }),
-      p = await context.newPage(),
-      problems = [];
-    p.on("pageerror", (e) => problems.push(e.message));
-    p.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-    p.on("dialog", (d) => d.accept());
-    p.setDefaultTimeout(9000);
-    let model = 0;
-    await context.route("https://openrouter.ai/**", (r) => {
-      const u = r.request().url(),
-        json = (x) => r.fulfill({ json: x });
-      if (u.endsWith("/models"))
-        return json({
-          data: [
-            {
-              id: "deepseek/deepseek-v4-flash",
-              context_length: 1e5,
-              pricing: { prompt: "0.00000009", completion: "0.00000018" },
-              supported_parameters: ["temperature"],
+// The whole thing in a real browser, with a stand-in for OpenRouter.
+import assert from "node:assert";
+import { start } from "./serve.js";
+const s = await start();
+const json = (r, body, status = 200) =>
+  r.fulfill({
+    status,
+    contentType: "application/json",
+    headers: {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+    },
+    body: JSON.stringify(body),
+  });
+const MODELS = {
+  data: [
+    {
+      id: "deepseek/blind",
+      name: "blind",
+      created: 9,
+      architecture: { input_modalities: ["text"] },
+      supported_parameters: ["tools"],
+      pricing: {},
+    },
+    {
+      id: "deepseek/sees",
+      name: "DeepSeek: Sees",
+      created: 5,
+      architecture: { input_modalities: ["text", "image"] },
+      supported_parameters: ["tools"],
+      pricing: { prompt: "0.0000001", completion: "0.0000004" },
+    },
+    {
+      id: "other/sees",
+      name: "x",
+      created: 9,
+      architecture: { input_modalities: ["image"] },
+      supported_parameters: ["tools"],
+      pricing: {},
+    },
+  ],
+};
+const suites = {
+  async world() {
+    const p = await s.open(360, 740);
+    await p.click("#script");
+    const r = await p.evaluate(async () => {
+      const { world: w, programs: g, computer: c, minds } = genesis,
+        wait = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        out = {};
+      // Hands off: this suite drives the bodies itself.
+      minds.forEach((m) => (m.live = async () => {}));
+      const [a, b] = [...w.people.values()];
+      await a.wake();
+      await b.wake();
+      const run = async (code) => await g.start("t.js", code, "blue");
+      await run(
+        'room.create({id:"ball",shape:"sphere",size:.3,position:[0,2,0],color:"red"}); room.change("wall_east",{color:"#00ff00"}); room.change("desk",{size:[1,1.2,1.7]})',
+      );
+      await wait(1500);
+      out.ball = w.things.get("ball").position[1];
+      out.wall = w.things.get("wall_east").color;
+      out.desk = w.things.get("desk").size[1];
+      out.syntax = await run("let = ;").then((p) => [p.status, p.log]);
+      out.bad = await run(
+        'room.change("nothing", {size: 1}); room.every(500, () => {})',
+      ).then((p) => [p.status, p.log]);
+      g.stopAll();
+      // Isolation: no page, no network, no storage.
+      const esc =
+        await run(`const F = (()=>{}).constructor; const G = F("return globalThis")();
+        const r = [typeof G.document, typeof G.localStorage, G.origin];
+        try { await G.fetch("${location.href}"); r.push("net") } catch { r.push("no net") }
+        try { await G.fetch("https://openrouter.ai/"); r.push("net") } catch { r.push("no net") }
+        console.log(r)`);
+      out.escape = esc.log[0]?.text;
+      const loop = run("for(;;){}");
+      await wait(6500);
+      out.loop = (await loop).status;
+      // Reality edits on people.
+      await run(
+        'room.change("blue",{size:2,color:"white"}); room.remove("ceiling"); room.gravity(-2)',
+      );
+      await wait(300);
+      out.big = a.scale;
+      out.ceiling = w.things.has("ceiling");
+      w.change("blue", { size: 1 });
+      w.setGravity(-9.8);
+      w.change("desk", { size: [0.8, 0.74, 1.7] });
+      // The pistol.
+      const act = (i, n, x) => minds[i].act(n, x);
+      out.far = await act(0, "shoot", { target: "orange" }).catch(
+        (e) => e.message,
+      );
+      out.take = await act(0, "take", { target: "pistol" });
+      out.steal = await act(1, "take", { target: "pistol" }).catch(
+        (e) => e.message,
+      );
+      minds[1].news.length = 0;
+      out.shot = await act(0, "shoot", { target: "wall_west" });
+      out.heard = minds[1].news.join();
+      b.health = 30;
+      out.kill = await act(0, "shoot", { target: "orange" });
+      out.dead = !b.alive;
+      w.change("pistol", { bullets: 0 });
+      out.empty = await act(0, "shoot", { target: "desk" });
+      w.change("pistol", { bullets: 3 });
+      await act(0, "walk_to", { target: "chair" });
+      out.screen = [await act(0, "shoot", { target: "computer" }), c.broken];
+      out.use = await act(0, "use_computer", { action: "open" }).catch(
+        (e) => e.message,
+      );
+      w.change("computer", { broken: false });
+      out.useAgain = await act(0, "use_computer", {
+        action: "open",
+        app: "help",
+      });
+      w.change("orange", { health: 80 });
+      out.revived = b.alive;
+      return out;
+    });
+    console.log(r);
+    assert(r.ball < 0.3 && r.wall === "#00ff00" && r.desk === 1.2);
+    assert(
+      r.syntax[0] === "crashed" && /SyntaxError/.test(r.syntax[1][0].text),
+    );
+    assert(
+      r.bad[0] === "running" && /there is no nothing/.test(r.bad[1][0].text),
+    );
+    assert.equal(
+      r.escape,
+      '["undefined","undefined","null","no net","no net"]',
+    );
+    assert.equal(r.loop, "frozen");
+    assert(r.big === 2 && !r.ceiling);
+    assert(
+      /not holding/.test(r.far) &&
+        /real/.test(r.take) &&
+        /else has it/.test(r.steal),
+    );
+    assert(
+      /wall is hit/.test(r.shot) && /gunshot/.test(r.heard) && r.dead,
+      r.kill,
+    );
+    assert(
+      /clicks/.test(r.empty) &&
+        r.screen[1] &&
+        /broken/.test(r.use) &&
+        /help/.test(r.useAgain) &&
+        r.revived,
+    );
+    assert.deepEqual(p.errors, []);
+  },
+  async mind() {
+    const seen = [];
+    let n = 0;
+    const p = await s.open(1280, 760, (r) => {
+      const q = r.request();
+      if (q.method() === "OPTIONS") return json(r, {});
+      if (q.url().endsWith("/models")) return json(r, MODELS);
+      const body = q.postDataJSON();
+      seen.push({ body, auth: q.headers().authorization });
+      n++;
+      if (n === 1)
+        return json(
+          r,
+          { error: { message: "reasoning cannot be disabled", code: 400 } },
+          400,
+        );
+      if (n === 3)
+        return json(r, { error: { message: "busy", code: 503 } }, 503);
+      return json(r, {
+        usage: { cost: 0.01 },
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: "Where is this.",
+              tool_calls: [
+                {
+                  id: "c" + n,
+                  type: "function",
+                  function: {
+                    name: "say",
+                    arguments: '{"text":"Number ' + n + '"}',
+                  },
+                },
+                {
+                  id: "d" + n,
+                  type: "function",
+                  function: { name: "fly", arguments: "{" },
+                },
+              ],
             },
-          ],
-        });
-      if (u.endsWith("/key")) return json({ data: { limit_remaining: 1 } });
-      model++;
-      return json({
-        usage: { cost: 0.0003, prompt_tokens: 1, completion_tokens: 1 },
-        choices: [{ message: { content: '{"op":"note","text":"hello"}' } }],
+          },
+        ],
       });
     });
-    const open = async (i) => {
-      if (phone) await p.locator(".tabs .more").click();
-      await p.locator(`nav [data-app="${i}"]`).click();
-      await p.waitForSelector("article");
-    };
-    const click = (text) => p.getByText(text, { exact: true }).first().click();
-    const hour = async () => (await p.locator(".simtime").innerText()).trim();
-    await p.goto(s.url);
-    await p.waitForSelector(".room");
-    assert.equal(await p.locator(".room").count(), 6);
-
-    await p.locator(".controls select").selectOption("8");
-    await click("تشغيل");
-    await p.waitForTimeout(5000);
-    // Going to the background stops the world, coming back does not restart it.
-    await p.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        value: true,
-        configurable: true,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-      delete document.hidden;
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await p.waitForSelector('.run:has-text("تشغيل")');
-    const stopped = await hour();
-    assert.notEqual(stopped, "00:00");
-    await p.waitForTimeout(700);
-    assert.equal(await hour(), stopped);
-    await p.reload();
-    await p.waitForSelector(".room");
-    assert.equal(await hour(), stopped);
-    await p.screenshot({ path: `artifacts/home-${width}.png` });
-
-    // A room shows who works in it and its tools. Agents write their own page.
-    await p.locator('[data-room="math"]').click();
-    await p.waitForSelector(".roompage .toolset");
-    await p.screenshot({ path: `artifacts/room-${width}.png` });
-    await p.keyboard.press("Escape");
-    await open(4);
-    await p.locator("article .files .tr").first().click();
-    await p.waitForSelector("article .doc");
-    await p.screenshot({ path: `artifacts/file-${width}.png` });
-    await p.keyboard.press("Escape");
-    await p.keyboard.press("Escape");
-    await open(1);
-    await p.getByText("أمين المكتبة").first().click();
-    await p.waitForSelector(".profile .bio");
-    assert.match(await p.locator(".profile").innerText(), /أنا نبراس/);
-    await p.screenshot({ path: `artifacts/profile-${width}.png` });
-    await p.keyboard.press("Escape");
-    await p.keyboard.press("Escape");
-    // Nothing may stick out sideways on a phone.
-    assert.ok(
-      await p.evaluate(() =>
-        [document.documentElement, document.querySelector("main")].every(
-          (e) => e.scrollWidth <= e.clientWidth,
-        ),
+    await p.waitForFunction(
+      () => document.querySelector("#model").value === "deepseek/sees",
+    );
+    assert.equal(await p.locator("#model option").count(), 1);
+    await p.fill("#key", "sk-test");
+    await p.fill("#budget", "0.06");
+    await p.click("#wake");
+    await p.waitForFunction(
+      () => /limit/.test(document.querySelector("#notice").textContent),
+      null,
+      { timeout: 45000 },
+    );
+    const at = n;
+    await p.waitForTimeout(2500);
+    assert(n - at <= 1, "paused minds stay silent");
+    assert(
+      seen.every(
+        (x) => x.auth === "Bearer sk-test" && x.body.model === "deepseek/sees",
       ),
     );
-
-    for (let i = 1; i <= 9; i++) {
-      await open(i);
-      if (i === 2) await p.waitForSelector(".graph canvas");
-      if (i === 5 && phone) {
-        await click("اختبر Python على هذا الجهاز");
-        await p.waitForFunction(
-          () => document.querySelectorAll("article .card").length === 4,
-          null,
-          { timeout: 60000 },
-        );
-        assert.ok(
-          !(await p.locator("article .grid").innerText()).includes("Error"),
-        );
-      }
-      if ([1, 4, 7, 8, 9].includes(i))
-        await p.screenshot({ path: `artifacts/view${i}-${width}.png` });
-      for (const x of await p.locator("article summary").all()) await x.click();
-      await p.keyboard.press("Escape");
-    }
-
-    await open(8);
-    const [file] = await Promise.all([
-      p.waitForEvent("download"),
-      click("تصدير الحضارة"),
-    ]);
-    const path = await file.path();
-    await p.keyboard.press("Escape");
-    await click("عالم جديد");
-    await click("إنشاء العالم");
-    await p.waitForFunction(
-      () => document.querySelector(".simtime").innerText.trim() === "00:00",
-    );
-    await open(8);
-    await p.locator("article input[type=file]").setInputFiles(path);
-    await p.waitForFunction(
-      (h) => document.querySelector(".simtime").innerText.trim() === h,
-      stopped,
-    );
-
-    // A second tab must wait instead of writing the same world.
-    const twin = await context.newPage();
-    await twin.goto(s.url);
-    await twin.getByText("مفتوح بتبويب ثانٍ").waitFor();
-    await twin.close();
-
-    await p.keyboard.press("Escape");
-    await click("عالم جديد");
-    await p.locator("article select").first().selectOption("live");
-    await click("إنشاء مقارنة A/B");
-    await p.locator("article input[type=password]").fill("sk-test-secret-1");
-    await click("ربط");
-    await click("تحقق وفعّل الإنفاق لهذا العالم");
-    await p.waitForSelector('article button:has-text("مفعّل")');
-    await p.keyboard.press("Escape");
-    await p.locator(".controls button").nth(1).click();
-    await p.waitForTimeout(500);
-    assert.equal(model, 2);
-    await click("مقارنة A/B");
-    await p.locator(".content [data-trace]").first().click();
-    await p.waitForSelector(".inspection");
-    await p.keyboard.press("Escape");
-    const stored = await p.evaluate(async () => {
-      const db = await new Promise((ok) => {
-        const r = indexedDB.open("genesis");
-        r.onsuccess = () => ok(r.result);
-      });
-      const all = await Promise.all(
-        [...db.objectStoreNames].map(
-          (n) =>
-            new Promise((ok) => {
-              const r = db.transaction(n).objectStore(n).getAll();
-              r.onsuccess = () => ok(r.result);
-            }),
-        ),
+    for (const { body } of seen) {
+      const pics = body.messages
+        .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+        .filter((c) => c.type === "image_url");
+      assert(
+        pics.length === 1 &&
+          pics[0].image_url.url.startsWith("data:image/jpeg") &&
+          pics[0].image_url.url.length > 4000,
       );
-      return JSON.stringify([all, { ...localStorage }]);
-    });
-    assert.ok(stored.length > 1000 && !stored.includes("sk-test-secret"));
-    assert.deepEqual(problems, []);
-    console.log(width, "PASS");
-    await context.close();
+      const calls = body.messages
+          .flatMap((m) => m.tool_calls || [])
+          .map((c) => c.id),
+        results = body.messages
+          .filter((m) => m.role === "tool")
+          .map((m) => m.tool_call_id);
+      assert.deepEqual(calls, results);
+    }
+    assert(
+      JSON.stringify(seen.at(-1).body.messages).includes("says: "),
+      "they hear each other",
+    );
+    assert(!("reasoning" in seen.at(-1).body));
+    const kept = await p.evaluate(() =>
+      JSON.stringify({ ...localStorage, ...sessionStorage }),
+    );
+    assert(!kept.includes("sk-test"));
+    assert.deepEqual(p.errors, []);
+  },
+  async key() {
+    const p = await s.open(360, 740, (r) =>
+      r.request().method() === "OPTIONS"
+        ? json(r, {})
+        : r.request().url().endsWith("/models")
+          ? json(r, MODELS)
+          : json(r, { error: { message: "no", code: 401 } }, 401),
+    );
+    await p.fill("#key", "bad");
+    await p.click("#wake");
+    await p.waitForFunction(
+      () =>
+        /does not accept/.test(document.querySelector("#notice").textContent),
+      null,
+      { timeout: 25000 },
+    );
+    assert.equal(await p.textContent("#pause"), "Continue");
+  },
+};
+const only = process.argv[2];
+for (const [name, f] of Object.entries(suites))
+  if (!only || only === name) {
+    await f();
+    console.log(name, "PASS");
   }
-} finally {
-  await s.close();
-}
+await s.close();

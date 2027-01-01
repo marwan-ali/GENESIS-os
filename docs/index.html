@@ -1,19 +1,81 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://openrouter.ai; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#ffffff" />
-    <title>GENESIS OS · مختبر الحضارات</title>
-    <script type="module" crossorigin src="./assets/index-BEBcRjAz.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-p3De0zTE.css">
+    <meta name="theme-color" content="#0e0f10" />
+    <meta
+      name="description"
+      content="They wake up in a room. Nobody tells them why."
+    />
+    <title>Genesis</title>
+    <script type="module" crossorigin src="./assets/index-BPTOgHza.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CJmvNbAU.css">
   </head>
-  <body style="margin: 0; background: #fff">
-    <div id="root"></div>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="bubbles"></div>
+    <main id="ui" hidden>
+      <div id="top">
+        <span id="clock">0:00</span>
+        <span id="cost" hidden></span>
+        <span class="gap"></span>
+        <button id="mute" aria-label="Sound" aria-pressed="false">
+          Sound on
+        </button>
+        <button id="save">Save story</button>
+        <button id="pause">Pause</button>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+      <section id="bottom">
+        <div id="mind" hidden></div>
+        <ol id="feed" aria-live="polite"></ol>
+        <nav id="views" aria-label="View"></nav>
+      </section>
+    </main>
+    <form id="start">
+      <div>
+        <h1>Genesis</h1>
+        <p>
+          They wake up in a room. They do not know who they are. There is a
+          computer that changes reality, and a pistol. You watch.
+        </p>
+        <label
+          >OpenRouter key<input
+            id="key"
+            type="password"
+            autocomplete="current-password"
+            placeholder="sk-or-…"
+        /></label>
+        <label>DeepSeek model<select id="model"></select></label>
+        <div class="pair">
+          <label
+            >Residents<select id="count">
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+            </select></label
+          >
+          <label
+            >Stop after, in US dollars<input
+              id="budget"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value="0.25"
+              inputmode="decimal"
+          /></label>
+        </div>
+        <button id="wake" class="main">Wake them up</button>
+        <button id="script" type="button">Watch a written scene, no key</button>
+        <small
+          >The key goes only to OpenRouter and is forgotten when you close this
+          page.</small
+        >
+      </div>
+    </form>
   </body>
 </html>
