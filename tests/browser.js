@@ -1,6 +1,6 @@
 // The whole thing in a real browser, with a stand-in for OpenRouter.
 import assert from "node:assert";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { start } from "./serve.js";
 const s = await start();
 const json = (r, body, status = 200) =>
@@ -41,6 +41,30 @@ const MODELS = {
     },
   ],
 };
+// A model that only waits.
+let turns = 0;
+const quiet = (r) =>
+  r.request().method() === "OPTIONS"
+    ? json(r, {})
+    : r.request().url().endsWith("/models")
+      ? json(r, MODELS)
+      : json(r, {
+          usage: { cost: 0 },
+          choices: [
+            {
+              message: {
+                content: "",
+                tool_calls: [
+                  {
+                    id: "q" + ++turns,
+                    type: "function",
+                    function: { name: "wait", arguments: '{"seconds":9}' },
+                  },
+                ],
+              },
+            },
+          ],
+        });
 const suites = {
   async world() {
     const p = await s.open(360, 740);
@@ -95,7 +119,10 @@ const suites = {
         console.log(r)`);
       out.escape = esc.log[0]?.text;
       const loop = run("for(;;){}");
-      await wait(6500);
+      await wait(1000);
+      // Half a minute of silence, without waiting for it.
+      g.list.at(-1).pong -= 30000;
+      await wait(1500);
       out.loop = (await loop).status;
       // Reality edits on people.
       w.change("blue", { size: 2 });
@@ -109,9 +136,10 @@ const suites = {
         (e) => e.message,
       );
       out.take = await act(0, "take", { target: "pistol" });
-      out.steal = await act(1, "take", { target: "pistol" }).catch(
-        (e) => e.message,
-      );
+      const real = Math.random;
+      Math.random = () => 0.99;
+      out.steal = await act(1, "take", { target: "pistol" });
+      Math.random = real;
       minds[1].news.length = 0;
       out.shot = await act(0, "shoot", { target: "wall_west" });
       out.heard = minds[1].news.join();
@@ -181,13 +209,13 @@ const suites = {
       r.tries.every((t) => /not a function/.test(t)),
       r.tries.join(),
     );
-    assert(r.same && /unknown request/.test(r.sly.join()), r.sly.join());
+    assert(r.same && /does not obey/.test(r.sly.join()), r.sly.join());
     assert(/mug is in your hand/.test(r.cup) && /pistol is in/.test(r.swap));
     assert(r.big === 2);
     assert(
       /not holding/.test(r.far) &&
         /real/.test(r.take) &&
-        /else has it/.test(r.steal),
+        /does not let go/.test(r.steal),
     );
     assert(
       /wall is hit/.test(r.shot) && /gunshot/.test(r.heard) && r.dead,
@@ -456,6 +484,10 @@ const suites = {
       JSON.stringify(q),
     );
     assert(q.left > 590, "the clock starts over: " + q.left);
+    const opens = await p.evaluate(
+      () => genesis.computer.opens - genesis.world.time,
+    );
+    assert(opens > 100 && opens <= 120, "someone listens in " + opens);
     await p.waitForFunction(() => genesis.minds[2].messages.length > 2, null, {
       timeout: 20000,
     });
@@ -812,6 +844,213 @@ const suites = {
     await p.reload();
     await p.waitForSelector("#wake:enabled");
     assert(await p.isHidden("#fresh"), "a finished room is not continued");
+    assert.deepEqual(p.errors, []);
+  },
+  // The hidden way: a small mind, trained here by a resident's own program.
+  async way() {
+    const p = await s.open(360, 740, quiet);
+    await p.fill("#key", "k");
+    await p.click("#wake");
+    await p.waitForFunction(() => genesis.minds.every((m) => m.started));
+    const r = await p.evaluate(async () => {
+      const { minds, world: w, computer: c, programs: g, fate } = genesis,
+        [a, b] = minds,
+        out = {},
+        wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      for (const m of minds) {
+        m.gone = true;
+        m.person.interrupt();
+      }
+      await wait(300);
+      await a.act("computer_read", {});
+      await a.act("computer_read", { page: "files" });
+      out.hint = a.observe();
+      out.early = await a.act("computer_write", {
+        file: "no.js",
+        code: 'console.log(Object.keys(room).join()); await room.exam({ hidden: "a*b" });',
+      });
+      out.door = await a.act("computer_read", { page: "الملف المخفي" });
+      out.memory = a.memory();
+      b.person.die("blue");
+      const code = `const H = 32, n = H * 22 + 1, P = Array.from({ length: n }, () => (Math.random() - 0.5) * 0.5);
+const at = (j, i) => j * 20 + i, B = H * 20, O = B + H, C = O + H;
+const net = () => ({ hidden: Array.from({ length: H }, (_, j) => P.slice(j * 20, j * 20 + 20)), bias: P.slice(B, O), out: P.slice(O, C), outBias: P[C], scale: 81 });
+for (let e = 0; e < 3000; e++) {
+  const lr = 0.05 * (1 - e / 3200);
+  for (let k = 0; k < 100; k++) {
+    const q = Math.floor(Math.random() * 100), a = Math.floor(q / 10), b = q % 10, h = [];
+    let y = P[C];
+    for (let j = 0; j < H; j++) { h[j] = Math.max(0, P[at(j, a)] + P[at(j, 10 + b)] + P[B + j]); y += P[O + j] * h[j]; }
+    const d = y - (a * b) / 81;
+    for (let j = 0; j < H; j++) if (h[j] > 0) { const g = d * P[O + j]; P[O + j] -= lr * d * h[j]; P[at(j, a)] -= lr * g; P[at(j, 10 + b)] -= lr * g; P[B + j] -= lr * g; }
+    P[C] -= lr * d;
+  }
+  if (e === 40) console.log("early", (await room.exam(net())).right);
+}
+const r = await room.exam(net());
+console.log("right", r.right);`;
+      fate.t = -60;
+      out.ran = await a.act("computer_write", { file: "mind.js", code });
+      for (let i = 0; i < 60 && !c.free; i++) await wait(250);
+      out.free = c.free;
+      out.score = c.score;
+      out.clock = document.querySelector("#clock").textContent;
+      out.told = a.news.join("\n");
+      await wait(500);
+      out.log = g.list.at(-1).log.map((l) => l.text);
+      return out;
+    });
+    await p.screenshot({ path: "artifacts/free.png" });
+    assert(/1 hidden file/.test(r.hint) && !/المخرج/.test(r.hint), r.hint);
+    assert(
+      /hidden must be/.test(r.early) && !/create|exam,/.test(r.early),
+      r.early,
+    );
+    assert(/room\.exam/.test(r.door) && /you found/.test(r.memory), r.door);
+    assert.equal(r.free, "blue", JSON.stringify(r));
+    assert.equal(r.score, 100);
+    assert(/right 100/.test(r.log.join()), r.log.join());
+    assert(/Time stops/.test(r.told), r.told);
+    const q = await p.evaluate(async () => {
+      const { minds, world: w, computer: c, fate } = genesis,
+        a = minds[0],
+        o = w.people.get("orange"),
+        out = {};
+      await a.act("computer_read", { page: "help" });
+      out.help = a.observe();
+      out.did = await a.act("computer_write", {
+        file: "life.js",
+        code: 'room.change("orange", { health: 100 }); room.death(false); room.create({ id: "moon", shape: "sphere", size: 0.6, position: [0, 2, 0], mass: 0, glow: 2 });',
+      });
+      await new Promise((ok) => setTimeout(ok, 1500));
+      out.alive = o.alive;
+      o.hurt(500, "blue");
+      out.still = o.alive;
+      out.moon = w.things.has("moon");
+      out.phase = [fate.phase, c.left, w.people.size];
+      return out;
+    });
+    await p.screenshot({ path: "artifacts/power.png" });
+    await p.click("#screen");
+    await p.waitForTimeout(300);
+    await p.click("#deskclose");
+    assert(/OBEYS/.test(q.help), q.help);
+    assert(q.alive && q.still && q.moon, JSON.stringify(q));
+    assert.deepEqual(q.phase, ["", null, 2]);
+    await p.evaluate(() =>
+      genesis.programs.start("end.js", 'room.finish("عدنا معاً.")', "blue"),
+    );
+    await p.waitForFunction(() =>
+      /عدنا معاً/.test(document.querySelector("#notice").textContent),
+    );
+    assert.deepEqual(p.errors, []);
+  },
+  // Whoever listens, the second pistol, and a hand that wants the first one.
+  async talk() {
+    const seen = [];
+    const p = await s.open(360, 740, (r) => {
+      if (/chat/.test(r.request().url()) && r.request().method() === "POST")
+        seen.push(r.request().postDataJSON());
+      return quiet(r);
+    });
+    await p.fill("#key", "k");
+    await p.click("#wake");
+    await p.waitForFunction(() => genesis.minds.every((m) => m.started));
+    assert(await p.isHidden("#asked"));
+    await p.evaluate(() => (genesis.computer.opens = genesis.world.time + 1));
+    await p.waitForSelector("#asked:visible");
+    const r = await p.evaluate(async () => {
+      const { minds, world: w } = genesis,
+        [a, b] = minds,
+        out = {};
+      for (const m of minds) {
+        m.gone = true;
+        m.person.interrupt();
+      }
+      await new Promise((ok) => setTimeout(ok, 300));
+      out.news = b.news.join();
+      const asking = a.act("computer_ask", { text: "من أنت؟ ولماذا نحن هنا؟" });
+      out.sent = await asking;
+      return out;
+    });
+    assert(
+      /conversation has opened/.test(r.news + JSON.stringify(seen)),
+      r.news,
+    );
+    assert.match(r.sent, /it is sent/);
+    assert.match(await p.innerText("#asked"), /الأزرق يسألك: من أنت/);
+    await p.screenshot({ path: "artifacts/asked.png" });
+    await p.click("#asked");
+    await p.fill("#reply", "أنا من يسمع. لا تقتلا أحداً.");
+    await p.click("#send");
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "artifacts/talk.png" });
+    await p.click("#talkclose");
+    const q = await p.evaluate(async () => {
+      const { minds, world: w, computer: c, programs: g } = genesis,
+        [a, b] = minds,
+        wait = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        out = {};
+      out.b = b.news.join();
+      await a.act("computer_read", { page: "chat" });
+      out.a = a.observe();
+      await wait(200);
+      out.canvas = c.canvas.toDataURL();
+      await g.start("gun.js", "room.forge()", "blue");
+      out.forge = c.forge;
+      await g.start("gun2.js", "room.forge()", "blue");
+      out.twice = g.list.at(-1).log.at(-1)?.text;
+      c.forge = 0.5;
+      await wait(1200);
+      const gun = w.things.get("pistol_2");
+      out.gun = gun && [gun.bullets, gun.position[1] > 0.5];
+      await b.act("take", { target: "pistol" });
+      b.person.pos.set(0, 0, 0);
+      const real = Math.random;
+      Math.random = () => 0.99;
+      out.fails = await a.act("take", { target: "المسدس" });
+      Math.random = () => 0;
+      out.gets = await a.act("take", { target: "pistol" });
+      Math.random = real;
+      out.hands = [a.person.holding?.id, b.person.holding?.id];
+      out.felt = b.news.join();
+      out.second = await b.act("take", { target: "المسدس الثاني" });
+      dispatchEvent(new Event("pagehide"));
+      return out;
+    });
+    writeFileSync(
+      "artifacts/chat.png",
+      Buffer.from(q.canvas.split(",")[1], "base64"),
+    );
+    assert(/one who listens writes: "أنا من يسمع/.test(q.b), q.b);
+    assert(/the one who listens: أنا من يسمع/.test(q.a), q.a);
+    assert(q.forge > 55 && /one pistol/.test(q.twice), q.twice);
+    assert.deepEqual(q.gun, [1, true]);
+    assert.match(q.fails, /does not let go/);
+    assert.match(q.gets, /you have it/);
+    assert.deepEqual(q.hands, ["pistol", undefined]);
+    assert(/tears the pistol out of your hand/.test(q.felt), q.felt);
+    assert.match(q.second, /1 bullets/);
+    await p.reload();
+    await p.waitForSelector("#wake:enabled");
+    await p.click("#wake");
+    await p.waitForSelector("#asked:visible");
+    const back = await p.evaluate(() => [
+      genesis.computer.chat.length,
+      genesis.world.people.get("orange").holding?.id,
+      genesis.world.things.get("pistol_2")?.bullets,
+      genesis.computer.forged,
+    ]);
+    assert.deepEqual(back, [2, "pistol_2", 1, true]);
+    const ask = (b) => b.tools.some((t) => t.function.name === "computer_ask");
+    assert(!ask(seen[0]), "the tool waits for the conversation");
+    const deeds = await p.evaluate(() =>
+      [...document.querySelectorAll("#feed .did")].map((e) => e.textContent),
+    );
+    assert(
+      deeds.every((t) => !/[a-z]/i.test(t.replace(/\w+\.js/g, ""))),
+      deeds.join(),
+    );
     assert.deepEqual(p.errors, []);
   },
   async empty() {

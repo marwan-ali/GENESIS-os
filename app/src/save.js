@@ -1,6 +1,7 @@
 // The whole room as plain data, and back.
 import { NOTE, NOTE_TEXT } from "./computer.js";
 import { Resident } from "./resident.js";
+import { pistol } from "./room.js";
 const VERSION = 1;
 export function pack({
   world,
@@ -15,6 +16,7 @@ export function pack({
     v: VERSION,
     time: world.time,
     gravity: world.gravity,
+    undying: !!world.undying,
     light: { ...lights.state },
     used,
     story: story.slice(-4000),
@@ -60,6 +62,12 @@ export function pack({
       })),
       unread: computer.unread,
       left: computer.left,
+      chat: computer.chat,
+      opens: computer.opens,
+      forge: computer.forge,
+      forged: computer.forged,
+      free: computer.free,
+      score: computer.score,
     },
     running: programs.running.map((p) => ({
       file: p.file,
@@ -79,10 +87,14 @@ export function readable(text) {
 export function unpack(s, { world, lights, computer, programs, gltf }) {
   world.time = s.time;
   world.setGravity(s.gravity);
+  world.undying = s.undying;
   Object.assign(lights.state, s.light);
   const kept = new Map(s.things.map((t) => [t.id, t]));
   for (const t of [...world.things.values()])
     if (!kept.has(t.id)) world.drop(t);
+  const second = kept.get("pistol_2");
+  if (second)
+    pistol(world, second.id, second.name, second.position, second.bullets);
   for (const t of kept.values()) {
     const { built, ...state } = t,
       old = world.things.get(t.id);

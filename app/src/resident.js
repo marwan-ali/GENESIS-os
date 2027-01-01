@@ -437,13 +437,14 @@ export class Resident {
   }
   hurt(amount, by) {
     if (!this.alive) return;
-    this.health = Math.max(0, this.health - amount);
+    this.health = Math.max(this.world.undying ? 1 : 0, this.health - amount);
     this.world.emit("hurt", { id: this.id, by, health: this.health });
     this.feel("Sad", 1);
     if (this.health) return;
     this.die(by);
   }
   die(killer) {
+    if (this.world.undying) return;
     this.health = 0;
     this.died = this.world.time;
     this.aim = this.look = null;

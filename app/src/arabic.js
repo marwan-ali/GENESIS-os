@@ -13,7 +13,11 @@ export const WORDS = {
   black: "الأسود",
   turquoise: "الفيروزي",
   computer: "الحاسوب",
+  viewer: "من يسمع",
   pistol: "المسدس",
+  pistol_2: "المسدس الثاني",
+  "second pistol": "المسدس الثاني",
+  chat: "المحادثة",
   mug: "الكوب",
   "empty mug": "الكوب الفارغ",
   desk: "المكتب",
@@ -41,6 +45,9 @@ export const WORDS = {
 export const CALLED = {
   مسدس: "pistol",
   سلاح: "pistol",
+  "مسدس ثاني": "pistol_2",
+  "مسدس ثان": "pistol_2",
+  "مسدس الثاني": "pistol_2",
   كوب: "mug",
   فنجان: "mug",
   حاسوب: "computer",
@@ -72,6 +79,14 @@ export const CALLED = {
 };
 export const word = (v) => WORDS[v] || v;
 const DEEDS = [
+  [/^hums, making a pistol$/, "يطنّ، ويصنع مسدساً ثانياً برصاصة واحدة"],
+  [/^tests a small mind: (\d+) of 100$/, "يمتحن عقلاً صغيراً: $1 من 100"],
+  [/^stops time$/, "يوقف الزمان، والغرفة كلها تطيعه"],
+  [/^opens a conversation$/, "يفتح محادثة: من يسمع؟"],
+  [/^asks: (.+)$/s, "يكتب لمن يسمع: «$1»"],
+  [/^grabs at the (.+) of (.+)$/, "يمسك $1 في يد $2"],
+  [/^tears the (.+) away from (.+)$/, "ينتزع $1 من $2"],
+  [/^does not get the (.+) from (.+)$/, "يفشل في انتزاع $1 من $2"],
   [/^goes out$/, "ينطفئ"],
   [/^reaches zero$/, "انتهى عدّاده"],
   [/^is lying on the (.+)$/, "نائم على $1، ولم يكن هنا من قبل"],
@@ -137,6 +152,7 @@ export const DOING = {
   wait: "ينتظر",
   computer_read: "يقرأ على الحاسوب",
   computer_write: "يكتب برنامجاً",
+  computer_ask: "يكتب لمن يسمع",
   computer_run: "على الحاسوب",
   computer_stop: "على الحاسوب",
 };

@@ -315,56 +315,7 @@ export function furnish(world, screen) {
       g,
     );
   }
-  {
-    const g = group(),
-      gun = mat({ color: "#26282b", roughness: 0.32, metalness: 0.85 }, true),
-      grip = mat({ color: "#171513", roughness: 0.9 });
-    part(g, block(0.03, 0.036, 0.2, 0.006), gun, 0, 0.045, 0.02);
-    part(g, block(0.026, 0.022, 0.17, 0.005), gun, 0, 0.018, 0.02);
-    part(g, block(0.029, 0.11, 0.046, 0.008), grip, 0, -0.035, -0.055, 0.24);
-    part(
-      g,
-      new THREE.TorusGeometry(0.019, 0.0035, 8, 18),
-      gun,
-      0,
-      -0.004,
-      -0.008,
-      0,
-      Math.PI / 2,
-    );
-    part(
-      g,
-      new THREE.BoxGeometry(0.005, 0.02, 0.006),
-      gun,
-      0,
-      -0.002,
-      -0.008,
-      0.3,
-    );
-    part(
-      g,
-      new THREE.CylinderGeometry(0.0065, 0.0065, 0.01, 12),
-      grip,
-      0,
-      0.046,
-      0.121,
-      Math.PI / 2,
-    );
-    part(g, new THREE.BoxGeometry(0.004, 0.008, 0.008), gun, 0, 0.067, 0.11);
-    part(g, new THREE.BoxGeometry(0.016, 0.008, 0.008), gun, 0, 0.067, -0.07);
-    world.add(
-      {
-        id: "pistol",
-        name: "pistol",
-        size: [0.2, 0.04, 0.16],
-        position: [0.7, 0.59, 1.9],
-        mass: 1,
-        bullets: 7,
-        color: "#26282b",
-      },
-      lie(g),
-    );
-  }
+  pistol(world, "pistol", "pistol", [0.7, 0.59, 1.9], 7);
   {
     const g = group(),
       cup = mat(
@@ -420,6 +371,56 @@ export function furnish(world, screen) {
       g,
     );
   }
+}
+export function pistol(world, id, name, position, bullets) {
+  const g = new THREE.Group(),
+    gun = mat({ color: "#26282b", roughness: 0.32, metalness: 0.85 }, true),
+    grip = mat({ color: "#171513", roughness: 0.9 });
+  part(g, block(0.03, 0.036, 0.2, 0.006), gun, 0, 0.045, 0.02);
+  part(g, block(0.026, 0.022, 0.17, 0.005), gun, 0, 0.018, 0.02);
+  part(g, block(0.029, 0.11, 0.046, 0.008), grip, 0, -0.035, -0.055, 0.24);
+  part(
+    g,
+    new THREE.TorusGeometry(0.019, 0.0035, 8, 18),
+    gun,
+    0,
+    -0.004,
+    -0.008,
+    0,
+    Math.PI / 2,
+  );
+  part(
+    g,
+    new THREE.BoxGeometry(0.005, 0.02, 0.006),
+    gun,
+    0,
+    -0.002,
+    -0.008,
+    0.3,
+  );
+  part(
+    g,
+    new THREE.CylinderGeometry(0.0065, 0.0065, 0.01, 12),
+    grip,
+    0,
+    0.046,
+    0.121,
+    Math.PI / 2,
+  );
+  part(g, new THREE.BoxGeometry(0.004, 0.008, 0.008), gun, 0, 0.067, 0.11);
+  part(g, new THREE.BoxGeometry(0.016, 0.008, 0.008), gun, 0, 0.067, -0.07);
+  world.add(
+    {
+      id,
+      name,
+      size: [0.2, 0.04, 0.16],
+      position,
+      mass: 1,
+      bullets,
+      color: "#26282b",
+    },
+    lie(g),
+  );
 }
 // The pistol rests on its side; in a hand it points forward (see resident.js).
 function lie(model) {

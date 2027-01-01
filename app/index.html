@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="theme-color" content="#0e0f10" />
     <meta
@@ -35,6 +35,7 @@
           ><button id="save">حفظ القصة</button>
         </div>
         <ol id="feed" hidden></ol>
+        <button id="asked" hidden></button>
         <div id="caption" aria-live="polite"></div>
         <nav id="views" aria-label="زاوية النظر"></nav>
       </section>
@@ -49,12 +50,30 @@
       <nav id="deskfiles" aria-label="الملفات"></nav>
       <div id="deskpanes"></div>
     </section>
+    <form id="talk" hidden>
+      <header>
+        <strong>من يسمع؟</strong>
+        <button id="talkclose" type="button">إغلاق</button>
+      </header>
+      <ol id="lines"></ol>
+      <div>
+        <input
+          id="reply"
+          aria-label="ردّك"
+          maxlength="400"
+          autocomplete="off"
+          enterkeyhint="send"
+        />
+        <button id="send">أرسل</button>
+      </div>
+    </form>
+    <div id="white"></div>
     <form id="start">
       <div>
         <h1>Genesis</h1>
         <p>
           يستيقظون في غرفة ولا يعرفون من هم. معهم حاسوب يتحكّم بالضوء والصوت،
-          ومسدس. وأنت تشاهد.
+          ومسدس. وأنت تشاهد، وقد يسألونك.
         </p>
         <div id="kept" hidden>
           <span

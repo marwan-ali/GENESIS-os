@@ -2,14 +2,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { World } from "./world.js";
-import { furnish, light } from "./room.js";
+import { furnish, light, pistol } from "./room.js";
 import { Resident } from "./resident.js";
 import { Programs } from "./programs.js";
 import { Computer } from "./computer.js";
 import { Mind } from "./mind.js";
 import { DeepSeek, FALLBACK, Script, models } from "./provider.js";
 import * as sound from "./sound.js";
-import { HELP } from "./computer.js";
 import { pack, readable, unpack } from "./save.js";
 import { DOING, deed, word } from "./arabic.js";
 const $ = (id) => document.getElementById(id);
@@ -66,7 +65,56 @@ const programs = new Programs(world, {
   },
   sound: (hz, s) => sound.tone(hz, s),
   speak: (text) => world.emit("speaker", { text }),
+  forge: () => computer.begin(),
+  free: () => !!computer.free,
+  exam({ right }, p) {
+    computer.score = right;
+    computer.dirty = true;
+    Object.assign(exam, { right, by: p.by, due: true });
+  },
+  create: (o) => world.create(o),
+  change: (id, o) => world.change(id, o),
+  remove: (id) => world.remove(id),
+  gravity(g) {
+    world.setGravity(g);
+    world.emit("gravity", {});
+  },
+  death: (v) => (world.undying = !v),
+  clock(s) {
+    if (s !== null && !(s > 0)) throw Error("the clock needs seconds, or null");
+    computer.count(s === null ? null : Math.min(s, 3600));
+    if (s === null) lights.state.dusk = 1;
+  },
+  finish(text, _, p) {
+    if (!p.by || !text.trim()) throw Error("the end needs words");
+    record("said", "computer", text.slice(0, 300));
+    notice(`كتب ${word(p.by)} النهاية: «${text.slice(0, 300)}»`);
+    setPaused(true);
+  },
 });
+// A program may try many times a second. The room hears the last of them.
+const exam = { right: 0, by: null, due: false, at: -9 };
+let quake = 0;
+function examine() {
+  if (!exam.due || (exam.right < 100 && world.time - exam.at < 2)) return;
+  exam.due = false;
+  exam.at = world.time;
+  const { right, by } = exam;
+  quake = 0.2 + right / 100;
+  sound.tone(60 + right * 3, 1.2, 0.2, "triangle");
+  record("did", "computer", `tests a small mind: ${right} of 100`);
+  if (right < 100 || computer.free) return world.emit("exam", { by, right });
+  computer.free = by;
+  computer.count(null);
+  Object.assign(fate, { phase: "", t: 0 });
+  Object.assign(lights.state, { dark: false, dusk: 1 });
+  quake = 2.5;
+  for (const hz of [220, 330, 440, 660]) sound.tone(hz, 3, 0.12);
+  $("white").classList.add("on");
+  setTimeout(() => $("white").classList.remove("on"), 2600);
+  record("did", by, "stops time");
+  world.emit("free", { by });
+}
 const computer = new Computer(world, programs);
 furnish(world, computer.texture);
 Object.assign(lights, light(scene, world));
@@ -118,6 +166,48 @@ function tell(who, { said, did, length = 2.5 }) {
   head.textContent = thought || "";
   $("caption").replaceChildren(...(thought ? [head] : []), line);
 }
+// ---- whoever listens
+function drawTalk() {
+  const { chat, broken } = computer;
+  $("asked").hidden = !chat || !$("talk").hidden;
+  if (!chat) return ($("talk").hidden = true);
+  const last = chat.at(-1),
+    waits = !!last && last.by !== "viewer";
+  $("asked").classList.toggle("waits", waits);
+  $("asked").textContent = waits
+    ? `${word(last.by)} يسألك: ${last.text}`
+    : "من يسمع؟ اكتب لهم";
+  $("lines").replaceChildren(
+    ...chat.map((m) => {
+      const li = document.createElement("li"),
+        b = document.createElement("b");
+      li.className = m.by === "viewer" ? "me" : "";
+      b.textContent = m.by === "viewer" ? "أنت" : word(m.by);
+      b.style.color = world.people.get(m.by)?.color || "";
+      li.append(b, document.createElement("br"), m.text);
+      return li;
+    }),
+  );
+  if (!chat.length)
+    $("lines").textContent =
+      "انفتحت المحادثة على شاشتهم. لا يعرفون من أنت. ما تكتبه يراه كلاهما.";
+  $("lines").scrollTop = $("lines").scrollHeight;
+  $("reply").disabled = $("send").disabled = broken;
+  $("reply").placeholder = broken ? "الشاشة مكسورة" : "اكتب لهم";
+}
+$("asked").onclick = () => {
+  $("talk").hidden = false;
+  drawTalk();
+};
+$("talkclose").onclick = () => {
+  $("talk").hidden = true;
+  drawTalk();
+};
+$("talk").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("reply").value.trim();
+  if (text && computer.answer(text)) $("reply").value = "";
+};
 const holes = [];
 const holeGeo = new THREE.CircleGeometry(0.014, 12),
   holeMat = new THREE.MeshBasicMaterial({
@@ -138,6 +228,36 @@ world.on((type, d) => {
       return sound.voice(d.text, 0.4);
     case "did":
       return record("did", d.by, d.text);
+    case "hum":
+      sound.tone(d.left > 10 ? 96 : 128, 1.6, 0.16, "sawtooth");
+      if (d.left === 60) record("did", "computer", "hums, making a pistol");
+      return;
+    case "forged": {
+      const t = world.things.get("table") || world.things.get("desk"),
+        at = t ? [...t.position] : [0.7, 0, 1.9];
+      if (t) at[1] += t.size[1] / 2;
+      pistol(
+        world,
+        "pistol_2",
+        "second pistol",
+        [at[0] - 0.2, at[1] + 0.05, at[2] - 0.15],
+        1,
+      );
+      sound.thud();
+      return record("did", "second pistol", "appears");
+    }
+    case "listening":
+      for (const hz of [523, 784]) sound.tone(hz, 1.2);
+      record("did", "computer", "opens a conversation");
+      return drawTalk();
+    case "asked":
+      for (const hz of [587, 880]) sound.tone(hz, 0.5);
+      record("did", d.by, "asks: " + d.text);
+      return drawTalk();
+    case "answered":
+      record("said", "viewer", d.text);
+      tell("viewer", { said: d.text, length: 1.5 + d.text.length / 13 });
+      return drawTalk();
     case "wrote":
       return record("did", d.by, "writes " + d.file);
     case "ran":
@@ -184,6 +304,7 @@ world.on((type, d) => {
       return record("did", d.name, "stops existing");
     case "broken":
       if (d.broken) sound.glass();
+      if (d.id === "computer") drawTalk();
       return record(
         "did",
         world.things.get(d.id)?.name || d.id,
@@ -430,6 +551,7 @@ function begin(who, saved) {
       if (e.kind !== "act") line(e.kind, e.who, e.text);
     }
   } else BEDS.forEach((at, i) => wake(CAST[i], at));
+  drawTalk();
   $("start").hidden = true;
   $("ui").hidden = false;
   sound.unlock();
@@ -442,6 +564,7 @@ function begin(who, saved) {
 // Whoever kills to be the last one is left alone just long enough to believe
 // it. Then the light goes out, and someone who knows nothing wakes up.
 const NIGHT = 600; // seconds the two of them have
+const LISTEN = 120; // seconds from the first newcomer to the conversation
 const fate = { phase: "", t: 0 };
 function dusk(dt) {
   const before = computer.left ?? NIGHT,
@@ -461,6 +584,15 @@ function dusk(dt) {
   setView("room");
 }
 function decide(dt) {
+  // Past the exam nothing is decided here any more, unless they set a clock.
+  if (computer.free && !fate.phase) {
+    if (
+      computer.left !== null &&
+      [...world.people.values()].some((p) => p.alive)
+    )
+      dusk(dt);
+    return;
+  }
   const all = [...world.people.values()],
     alive = all.filter((p) => p.alive);
   fate.t += dt;
@@ -468,6 +600,10 @@ function decide(dt) {
     if (fate.t < 1.8) return;
     fate.phase = "over";
     alive.forEach((p) => p.die());
+    if (world.undying) {
+      fate.phase = "";
+      computer.count(null);
+    }
     lights.state.dark = false;
     lights.state.dusk = 1;
     return;
@@ -511,6 +647,10 @@ function arrive(all) {
   }
   computer.renew();
   computer.count(NIGHT);
+  drawTalk();
+  // From the second night on, someone listens.
+  computer.opens ??= world.time + LISTEN;
+  if (world.things.has("pistol_2")) world.remove("pistol_2");
   lights.state.dusk = 1;
   const lamp = world.things.get("lamp"),
     gun = world.things.get("pistol");
@@ -575,16 +715,19 @@ function drawDesk() {
     p.body = p.file
       ? ((p.typing ? p.view.typed : c.files[p.file]) ?? "")
       : p.app === "help"
-        ? HELP
+        ? c.help
         : p.app === "programs"
           ? programs.list
               .map((r) => `${r.file}: ${STATUS[r.status]}`)
               .join("\n")
           : p.app === "files"
-            ? Object.keys(c.files).join("\n")
-            : c.unread
-              ? "ملف واحد غير مقروء"
-              : "";
+            ? c.listing.join("\n")
+            : p.app === "chat"
+              ? c.chat.map((m) => `${word(m.by)}: ${m.text}`).join("\n") +
+                (p.typing ? "\n" + p.view.typed : "")
+              : c.unread
+                ? "ملف واحد غير مقروء"
+                : "";
   }
   const busy = live.filter((v) => v.busy);
   const who = c.broken
@@ -853,12 +996,18 @@ function frame(now) {
     world.step(dt);
     for (const p of world.people.values()) p.update(dt);
     programs.update(dt);
+    computer.tick(dt);
+    examine();
+    quake = Math.max(0, quake - dt * 0.8);
     if (live) decide(dt);
     burn = Math.max(0, burn - dt * 9);
     flash.intensity = burn * 30;
     // Live, the viewer sees what they see: how long they still have.
     $("clock").textContent = computer.dawn || time(world.time);
-    $("clock").classList.toggle("late", !!computer.dawn && computer.left <= 60);
+    $("clock").classList.toggle(
+      "late",
+      computer.left !== null && computer.left <= 60,
+    );
   }
   lights.update();
   computer.draw();
@@ -876,7 +1025,13 @@ function frame(now) {
     p.root.visible = false;
   } else if (view === "follow" && world.people.size) follow(dt);
   else orbit.update();
+  const still = cam.position.clone();
+  if (quake)
+    cam.position.add(
+      point.randomDirection().multiplyScalar(0.05 * Math.min(1, quake)),
+    );
   renderer.render(scene, cam);
+  cam.position.copy(still);
   if (p) p.root.visible = true;
   eye.fov = 74;
   tags(cam, p);

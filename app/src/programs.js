@@ -1,19 +1,39 @@
 // Runs the JavaScript residents write. Each program is a worker inside a frame
 // with no origin, no network and no storage. It commands the light and the
-// voice of the room. The room, its things and its people are out of its reach:
-// whoever can build a way out never faces the other one.
+// voice of the room. The room, its things and its people are out of its reach
+// until someone passes the exam: whoever can build a way out never faces the
+// other one.
 import source from "./program-worker.js?raw";
+import { grade } from "./exam.js";
 const MAX = 8,
   RATE = 240, // commands a second
   DID = {
     light: "the light changed",
     sound: "a sound was heard",
     say: "the speaker spoke",
-  };
+    forge: "the computer hums",
+    exam: "the small mind was examined",
+    create: "something appeared",
+    change: "something changed",
+    remove: "something vanished",
+    gravity: "weight changed",
+    death: "death obeyed",
+    clock: "the clock obeyed",
+    finish: "the end was written",
+  },
+  POWERS = [
+    "create",
+    "change",
+    "remove",
+    "gravity",
+    "death",
+    "clock",
+    "finish",
+  ];
 export class Programs {
   constructor(world, host) {
     this.world = world;
-    this.host = host; // { light, sound, speak }
+    this.host = host; // light, sound, speak, forge, exam, free and the powers
     this.list = [];
     this.seq = 0;
     this.ready = new Promise((ok) => {
@@ -66,6 +86,7 @@ export class Programs {
       op: "start",
       id: p.id,
       code,
+      free: this.host.free(),
       snap: this.world.snapshot(),
     });
     // Long enough to learn whether it worked at all.
@@ -73,6 +94,8 @@ export class Programs {
       p.settled = ok;
       setTimeout(ok, 700);
     });
+    // From here on its end is news to whoever wrote it.
+    p.told = true;
     return p;
   }
   stop(id, status = "stopped") {
@@ -130,7 +153,27 @@ export class Programs {
       }
   }
   exec([op, a, b], p) {
+    if (POWERS.includes(op)) {
+      if (!this.host.free()) throw Error("the room does not obey");
+      return this.host[op](a, b, p);
+    }
     switch (op) {
+      case "forge":
+        return this.host.forge(p);
+      case "exam": {
+        let score;
+        try {
+          score = grade(a);
+        } catch (e) {
+          score = { error: e.message };
+        }
+        this.port.postMessage({
+          op: "send",
+          id: p.id,
+          data: { score: { ...score, n: b } },
+        });
+        return score.error || this.host.exam(score, p);
+      }
       case "light":
         return this.host.light(a || {});
       case "sound":
@@ -150,7 +193,7 @@ export class Programs {
       now = performance.now();
     for (const p of this.running) {
       if (this.second % 10 === 0) p.count = 0;
-      if (now - p.pong > 5000) {
+      if (now - p.pong > 30000) {
         this.print(p, "stopped responding", true);
         this.stop(p.id, "frozen");
         continue;

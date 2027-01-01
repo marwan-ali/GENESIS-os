@@ -5,6 +5,8 @@
     handlers = {},
     later = self.setTimeout.bind(self);
   let snap,
+    done = false,
+    exams = 0,
     timers = 0;
   const flush = () => queue.length && post({ do: queue.splice(0) });
   const send = (...c) => {
@@ -36,6 +38,7 @@
     light: (o) => send("light", copy(o)),
     sound: (hz, s) => send("sound", hz, s),
     say: (t) => send("say", String(t)),
+    forge: () => send("forge"),
     on(name, f) {
       (handlers[name] ||= []).push(f);
       timers++;
@@ -52,6 +55,31 @@
       }, +ms || 0);
     },
   };
+  // Not in the help: only the hidden file tells of it.
+  const waiting = new Map();
+  Object.defineProperty(room, "exam", {
+    value: (net) =>
+      new Promise((ok, fail) => {
+        timers++;
+        waiting.set(++exams, { ok, fail });
+        send("exam", copy(net), exams);
+      }),
+  });
+  const powers = {
+    create(o) {
+      const id = String(
+        o?.id || "made_" + Math.random().toString(36).slice(2, 8),
+      );
+      send("create", { ...copy(o), id });
+      return id;
+    },
+    change: (id, o) => send("change", id, copy(o)),
+    remove: (id) => send("remove", id),
+    gravity: (g) => send("gravity", g),
+    death: (v) => send("death", !!v),
+    clock: (s) => send("clock", s ?? null),
+    finish: (t) => send("finish", String(t)),
+  };
   const console = {
     log: (...a) =>
       post({
@@ -63,10 +91,20 @@
   console.error = console.warn = console.info = console.log;
   onmessage = ({ data }) => {
     if (data.snap && !data.code) return ((snap = data.snap), post({ pong: 1 }));
+    if (data.score) {
+      const w = waiting.get(data.score.n);
+      waiting.delete(data.score.n);
+      timers--;
+      if (data.score.error) w.fail(Error(data.score.error));
+      else w.ok(data.score);
+      // Whatever waited for the score goes first.
+      return later(() => done && !timers && post({ idle: true }), 50);
+    }
     if (data.event)
       return (handlers[data.event] || []).forEach((f) => guard(f, data.data));
     if (data.code === undefined || snap) return;
     snap = data.snap;
+    if (data.free) Object.assign(room, powers);
     const AsyncFunction = (async () => {}).constructor;
     const tick = (f, ms, ...a) => room.after(ms, () => f(...a));
     let run;
@@ -83,6 +121,7 @@
     }
     run(room, console, tick, (f, ms) => room.every(ms, f)).then(
       () => {
+        done = true;
         flush();
         post(timers ? { started: true } : { idle: true });
       },

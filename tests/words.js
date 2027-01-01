@@ -3,6 +3,15 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { DOING, deed } from "../app/src/arabic.js";
 const said = [
+  "hums, making a pistol",
+  "tests a small mind: 73 of 100",
+  "stops time",
+  "opens a conversation",
+  "grabs at the pistol of blue",
+  "tears the second pistol away from blue",
+  "does not get the pistol from blue",
+  "picks up the second pistol",
+  "reads chat on the computer",
   "walks to desk",
   "touches wall_north",
   "picks up the empty mug",

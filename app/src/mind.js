@@ -1,6 +1,7 @@
 // One mind per body. It loops at its own pace: see, think, act. No turns.
 import * as THREE from "three";
-import { NOTE, TITLE } from "./computer.js";
+import { CHAT, NOTE, TITLE } from "./computer.js";
+import { DOOR } from "./exam.js";
 import { CALLED } from "./arabic.js";
 // Nothing here hints at a purpose. Keep it that way.
 export const SYSTEM = (
@@ -53,7 +54,7 @@ export const TOOLS = [
   }),
   fn(
     "take",
-    "Pick something up. You walk to it and take it. What you held before is put down.",
+    "Pick something up. You walk to it and take it. If someone holds it, you try to tear it out of their hand, and may fail. What you held before is put down.",
     { target: S("its name as listed") },
   ),
   fn(
@@ -93,6 +94,11 @@ export const TOOLS = [
       file: S("optional file name, such as light.js"),
     },
     ["code"],
+  ),
+  fn(
+    "computer_ask",
+    "Go to the computer and write in the conversation that is open there. Whoever listens on the other side may answer, late or never. Everyone who reads the screen sees it.",
+    { text: S("the words, in Modern Standard Arabic") },
   ),
   fn("computer_run", "Run a file that is already on the computer.", {
     file: S("its name"),
@@ -315,6 +321,64 @@ export class Mind {
           1,
         );
       }
+      case "hum":
+        return d.left === 60
+          ? tell(
+              "The computer begins to hum, loud enough for the whole room. Its screen says: in one minute a second pistol, with one bullet, will lie on the low table.",
+              1,
+            )
+          : 0;
+      case "forged":
+        return tell(
+          "The humming stops. A second pistol lies on the low table: pistol_2, one bullet in it.",
+          1,
+        );
+      case "grab":
+        return d.from === me
+          ? tell(`${d.by} grabs at the ${d.name} in your hand!`, 2)
+          : 0;
+      case "snatched":
+        return d.from === me
+          ? tell(`${d.by} tears the ${d.name} out of your hand.`, 2)
+          : 0;
+      case "exam":
+        return tell(
+          `The room trembles. The screen shows: a small mind knows ${d.right} of 100.`,
+          1,
+        );
+      case "free":
+        this.mark(
+          `${d.by === me ? "your" : d.by + "'s"} small mind knew all 100, and time stopped: the room obeys whoever writes on the computer, even death does`,
+        );
+        return tell(
+          "A white light. Time stops, and the clock with it. The screen says: the room obeys whoever writes here now, things, people, time, life and death. The help page tells how. Nobody has to die, and the dead can open their eyes.",
+          2,
+        );
+      case "listening":
+        return tell(
+          `A chime from the computer. A conversation has opened on its screen: "${CHAT}". Someone is on the other side. You can write to them with computer_ask.`,
+          1,
+        );
+      case "asked":
+        return (
+          mine || tell(`${d.by} writes to whoever listens: "${d.text}"`, 1)
+        );
+      case "answered":
+        if (!this.started) return;
+        this.mark(`the one who listens wrote: "${d.text.slice(0, 160)}"`);
+        return tell(
+          `The computer chimes. The one who listens writes: "${d.text}"`,
+          1,
+        );
+      case "program": {
+        const g = d.program;
+        if (g.by !== me || !g.told || g.status === "stopped") return;
+        const last = g.log.slice(-3).map((l) => l.text);
+        return tell(
+          `Your program ${g.file} ${g.status}.${last.length ? " It printed: " + last.join(" | ") : ""}`,
+          1,
+        );
+      }
       case "dark":
         return tell("The light goes out. You see nothing but the screen.", 2);
       case "arrived":
@@ -396,7 +460,10 @@ export class Mind {
               : !this.computer.front.length
                 ? `on, the screen reads "${TITLE}"`
                 : "on") +
-            (this.computer.dawn && !this.computer.broken
+            (this.computer.left === null && this.computer.free
+              ? ", its clock has stopped"
+              : "") +
+            (this.computer.left !== null && !this.computer.broken
               ? `, a clock in its corner counts down, ${this.computer.dawn.replace(":", " min ")} s left`
               : ""),
         t.holdable && "you can pick it up",
@@ -471,7 +538,9 @@ export class Mind {
     if (this.moments.length) out.push(this.memory());
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
     // Said again each time: everything around it is in English.
-    out.push("(فكّر وتكلّم بالعربية الفصحى. والفكرة جملة أو جملتان، ثم افعل.)");
+    out.push(
+      "(فكّر وتكلّم بالعربية الفصحى. والفكرة جملة أو جملتان. لا تصف ما تراه، بل قرّر ثم افعل.)",
+    );
     return out.join("\n\n");
   }
   near(t, r) {
@@ -627,6 +696,8 @@ export class Mind {
       case "take": {
         const o = this.find(a.target);
         if (o.pos) throw Error("you cannot carry a person");
+        if (o.heldBy === p.id) return "it is already in your hand";
+        if (o.heldBy) return this.snatch(o);
         await p.take(o);
         did("picks up the " + o.name);
         return (
@@ -710,6 +781,7 @@ export class Mind {
         return "done";
       case "computer_read":
       case "computer_write":
+      case "computer_ask":
       case "computer_run":
       case "computer_stop":
         return this.compute(name.slice(9), a);
@@ -731,6 +803,49 @@ export class Mind {
       }
     }
     throw Error("you cannot do that");
+  }
+  // A struggle: whoever is not watching loses more easily.
+  async snatch(o) {
+    const p = this.person,
+      w = this.world,
+      q = w.people.get(o.heldBy);
+    if (!(await this.go(q)) && this.far(q) > 1.6)
+      return "you cannot reach " + q.id;
+    if (o.heldBy !== q.id) return "it is no longer in the hand of " + q.id;
+    const aware =
+      q.posture !== "lying" &&
+      q.sight().dot(p.eye().sub(q.eye()).normalize()) > 0.3;
+    w.emit("did", { by: p.id, text: `grabs at the ${o.name} of ${q.id}` });
+    w.emit("grab", { by: p.id, from: q.id, name: o.name });
+    let t = 0;
+    await p.until((dt) => {
+      p.aim = new THREE.Vector3(...o.position);
+      return (t += dt) > 1.3 || o.heldBy !== q.id || this.far(q) > 2;
+    });
+    p.aim = null;
+    if (o.heldBy !== q.id) return "it is no longer in the hand of " + q.id;
+    if (this.far(q) > 2) return q.id + " gets away from you";
+    const chance =
+      0.45 +
+      (aware ? 0 : 0.3) +
+      (q.posture === "standing" ? 0 : 0.1) +
+      (q.health < 50 ? 0.2 : 0) -
+      (p.health < 50 ? 0.2 : 0);
+    if (Math.random() > chance) {
+      w.emit("did", {
+        by: p.id,
+        text: `does not get the ${o.name} from ${q.id}`,
+      });
+      return q.id + " does not let go of it";
+    }
+    if (p.holding) p.put();
+    q.holding = null;
+    q.aim = null;
+    p.holding = o;
+    o.heldBy = p.id;
+    w.emit("did", { by: p.id, text: `tears the ${o.name} away from ${q.id}` });
+    w.emit("snatched", { by: p.id, from: q.id, name: o.name });
+    return `you have it: the ${o.name} is in your hand now${o.bullets !== undefined ? `, ${o.bullets} bullets` : ""}`;
   }
   async sit(on) {
     const p = this.person,
@@ -831,6 +946,10 @@ export class Mind {
             by: p.id,
             text: `reads ${c.page(a.page)} on the computer`,
           });
+          if (c.page(a.page) === DOOR)
+            this.mark(
+              `you found ${DOOR} on the computer: whoever trains a small mind that knows all products from 0×0 to 9×9, and hands it to room.exam, stops time and commands everything, even death`,
+            );
           if (c.page(a.page) === NOTE)
             this.mark(`you read ${NOTE} on the computer: ${c.files[NOTE]}`);
           {
@@ -843,6 +962,16 @@ export class Mind {
                 : "")
             );
           }
+        case "ask": {
+          const text = String(a.text || "")
+            .trim()
+            .slice(0, 300);
+          if (!text) throw Error("nothing to write");
+          if (this.echo("ask " + text))
+            throw Error("you have written exactly this before");
+          await c.ask(text, p);
+          return "it is sent. Nobody has answered yet";
+        }
         case "write": {
           const file = await c.write(a.file, a.code, p);
           if (file.endsWith(".txt"))
@@ -909,7 +1038,10 @@ export class Mind {
     try {
       reply = await this.provider.next({
         messages,
-        tools: TOOLS,
+        // Nobody knows that someone may listen before it opens.
+        tools: this.computer.chat
+          ? TOOLS
+          : TOOLS.filter((t) => t.function.name !== "computer_ask"),
         signal: this.abort.signal,
         mind: this,
       });

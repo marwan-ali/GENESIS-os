@@ -1,6 +1,8 @@
 // The desktop on the screen in the room. Drawn on a canvas: the same picture
 // is the monitor's glass, what a seated resident sees, and what we watch.
 import * as THREE from "three";
+import { DOOR, DOOR_TEXT } from "./exam.js";
+import { word } from "./arabic.js";
 const W = 1024,
   H = 640;
 export const TITLE =
@@ -12,6 +14,9 @@ room.light({ color: "red" })
 room.light({ intensity: 0 })     0 is darkness, 1 is as it was
 room.sound(440, 0.3)             hertz, seconds
 room.say("text")                 the speaker says it aloud
+room.forge()                     makes a second pistol, one bullet. It takes
+                                 a minute, everyone hears it, and the pistol
+                                 appears on the low table. Once.
 
 It can wait, repeat, or answer what happens:
 room.after(ms, fn)     room.every(ms, fn)
@@ -37,7 +42,22 @@ export const NOTE_TEXT = `واحد منكما يجب أن يبقى.
 
 العدّاد على هذه الشاشة ينتهي عند الفجر.
 إن انتهى وأنتما اثنان، تموتان معاً.`;
-const APPS = ["editor", "files", "programs", "help"];
+// What the help adds for those who broke the clock.
+const POWER = `TIME HAS STOPPED. THE ROOM OBEYS WHOEVER WRITES HERE
+
+room.change("blue", { health: 100 })      the dead open their eyes
+room.death(false)                         nobody dies any more
+room.clock(null)   room.clock(300)        no dawn, or one in 300 seconds
+room.create({ id, name, shape, size: [x, y, z], position: [x, y, z],
+              color, glow, mass, text })  box sphere cylinder cone torus text
+room.change(id, { position, size, color, glow, health, text, push })
+room.remove(id)    room.gravity(-9.8)
+room.finish("text")                       ends the story with your words
+
+As before: room.light  sound  say  after  every  on  people  things  get  time
+x runs from -3.5 to 3.5, z from -3 to 3, y is height in metres.`;
+export const CHAT = "من يسمع؟";
+const FORGE = 60; // seconds
 export class Computer {
   constructor(world, programs) {
     this.world = world;
@@ -59,6 +79,12 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     this.by = {};
     this.left = null; // seconds until dawn
     this.unread = true;
+    this.chat = null; // what was said with whoever listens, once it opens
+    this.opens = null; // when it opens
+    this.forge = null; // seconds until the second pistol
+    this.forged = false;
+    this.free = null; // who passed the exam
+    this.score = null;
     // One window for each of them, and the ones now on the glass: two people
     // at it share the screen side by side.
     this.windows = new Map();
@@ -71,8 +97,75 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     this.left = left;
     if (this.dawn !== before) this.dirty = true;
   }
+  get apps() {
+    return [
+      "editor",
+      "files",
+      "programs",
+      "help",
+      ...(this.chat ? ["chat"] : []),
+    ];
+  }
+  get help() {
+    return this.free ? POWER : HELP;
+  }
+  // The names to be seen. One file never shows its name by itself.
+  get listing() {
+    return [
+      ...Object.keys(this.files),
+      ...(DOOR in this.files ? [] : ["(1 hidden file)"]),
+    ];
+  }
+  // What the computer does on its own.
+  tick(dt) {
+    if (this.broken) {
+      if (this.forge !== null) this.forged = false;
+      this.forge = null;
+      return;
+    }
+    if (!this.chat && this.opens !== null && this.world.time >= this.opens) {
+      this.chat = [];
+      this.dirty = true;
+      this.world.emit("listening", {});
+    }
+    if (this.forge === null) return;
+    const s = Math.ceil(this.forge);
+    this.forge -= dt;
+    if (Math.ceil(this.forge) !== s) {
+      this.dirty = true;
+      if (s % 2) this.world.emit("hum", { left: s });
+    }
+    if (this.forge > 0) return;
+    this.forge = null;
+    this.world.emit("forged", {});
+  }
+  begin() {
+    if (this.forged) throw Error("it has made its one pistol");
+    this.forged = true;
+    this.forge = FORGE;
+    this.dirty = true;
+  }
+  async ask(text, person) {
+    if (!this.chat) throw Error("nobody is listening");
+    const v = this.window(person.id);
+    Object.assign(v, { app: "chat", file: null });
+    await this.type(v, text, person);
+    this.say(person.id, text);
+    this.world.emit("asked", { by: person.id, text });
+  }
+  // From the other side.
+  answer(text) {
+    if (!this.chat || this.broken) return false;
+    this.say("viewer", text);
+    this.world.emit("answered", { text });
+    return true;
+  }
+  say(by, text) {
+    this.chat = [...this.chat, { by, text }].slice(-40);
+    this.dirty = true;
+  }
   get dawn() {
-    if (this.left === null) return "";
+    if (this.left === null) return this.free ? "∞" : "";
     const s = Math.ceil(this.left);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
@@ -84,6 +177,8 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     this.windows.clear();
     this.front = [];
     this.unread = true;
+    this.forge = null;
+    this.forged = false;
     this.dirty = true;
   }
   window(id) {
@@ -129,17 +224,21 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
   page(v) {
     if (!v) return this.unread ? NOTE : "help";
     const p = String(v).toLowerCase();
-    if (APPS.includes(p) && p !== "editor") return p;
+    if (this.apps.includes(p) && p !== "editor") return p;
+    if (this.chat && /يسمع|chat/.test(p)) return "chat";
+    if (/hidden|مخفي|المخرج/.test(p)) return DOOR;
     if (p.includes("اقرأ") || p.includes("unread")) return NOTE;
     return this.name(v);
   }
   read(page, id) {
-    if (APPS.includes(page)) this.open(id, page);
+    if (page === DOOR) this.files[DOOR] = DOOR_TEXT;
+    if (this.apps.includes(page)) this.open(id, page);
     else this.open(id, "editor", page);
     if (page === NOTE) {
       this.unread = false;
       return "It says: " + this.files[NOTE];
     }
+    if (page === DOOR) return "It says: " + DOOR_TEXT;
     return "you read it";
   }
   open(id, app, file = null) {
@@ -151,11 +250,19 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     file = this.name(file);
     if (typeof text !== "string" || !text) throw Error("nothing to write");
     if (text.length > 8000) throw Error("the file is too long");
-    if (file === NOTE) throw Error("the file does not let itself be changed");
+    if (file === NOTE || file === DOOR)
+      throw Error("the file does not let itself be changed");
     if (!(file in this.files) && Object.keys(this.files).length >= 30)
       throw Error("the disk is full");
     const v = this.window(person.id);
     Object.assign(v, { app: "editor", file });
+    await this.type(v, text, person);
+    this.files[file] = text;
+    this.by[file] = person.id;
+    this.world.emit("wrote", { by: person.id, file, text });
+    return file;
+  }
+  async type(v, text, person) {
     let n = 0;
     const speed = Math.max(45, text.length / 14);
     v.typed = "";
@@ -167,14 +274,10 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
         this.dirty = true;
         return n >= text.length;
       });
-      this.files[file] = text;
-      this.by[file] = person.id;
-      this.world.emit("wrote", { by: person.id, file, text });
     } finally {
       v.typed = null;
       this.dirty = true;
     }
-    return file;
   }
   async run(file, person) {
     file = this.name(file || this.window(person.id).file);
@@ -220,17 +323,37 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
         (this.unread
           ? `A window in the middle of the screen: one unread file, ${NOTE}.`
           : "The desktop.") +
-          ` Icons: ${APPS.join(", ")}. At the edge of the screen: ${TITLE} (see help).`,
+          ` Icons: ${this.apps.join(", ")}. At the edge of the screen: ${TITLE} (see help).`,
       );
     return (
       parts.join("\n\n") +
-      `\nFiles: ${files}.${run ? " Running now: " + run + "." : ""}`
+      `\nFiles: ${files}.${run ? " Running now: " + run + "." : ""}${this.status ? ` ${this.status}.` : ""}`
     );
   }
+  // What the bar at the bottom says besides the programs.
+  get status() {
+    return [
+      this.forge !== null && `Making a pistol, ${Math.ceil(this.forge)} s left`,
+      this.score !== null && `Small mind: ${this.score} of 100`,
+    ]
+      .filter(Boolean)
+      .join("   ");
+  }
   content(v) {
-    if (v.app === "help") return "help\n" + HELP;
-    if (v.app === "files")
-      return "files\n" + Object.keys(this.files).join(", ");
+    if (v.app === "help") return "help\n" + this.help;
+    if (v.app === "chat")
+      return (
+        `chat, ${CHAT}\n` +
+        (this.chat
+          .slice(-12)
+          .map(
+            (m) =>
+              `${m.by === "viewer" ? "the one who listens" : m.by}: ${m.text}`,
+          )
+          .join("\n") || "nobody has written yet") +
+        (v.typed ? `\n${v.id} is writing: ${v.typed}` : "")
+      );
+    if (v.app === "files") return "files\n" + this.listing.join(", ");
     if (v.app === "programs")
       return (
         "programs\n" +
@@ -293,13 +416,13 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     g.fillStyle = sky;
     g.fillRect(0, 0, W, H);
     const open = this.shown.filter((v) => v.app);
-    APPS.forEach((a, i) => {
-      const y = 26 + i * 118,
+    this.apps.forEach((a, i, all) => {
+      const y = 26 + i * (all.length > 4 ? 112 : 118),
         on = open.some((v) => v.app === a);
       round(22, y, 76, 76, 16, on ? "#ffffff" : "#ffffffcc");
       g.textAlign = "center";
       say(
-        ["{ }", "▤", "▶", "?"][i],
+        ["{ }", "▤", "▶", "?", "…"][i],
         60,
         y + 50,
         "#2f5d73",
@@ -319,19 +442,32 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     say(
       this.programs.running.length
         ? "▶ " + this.programs.running.map((p) => p.file).join("   ▶ ")
-        : "Nothing running",
+        : this.status
+          ? ""
+          : "Nothing running",
       18,
       H - 14,
       "#dfeae9",
       "17px system-ui, sans-serif",
     );
+    if (this.status) {
+      g.textAlign = "center";
+      say(
+        this.status,
+        560,
+        H - 12,
+        "#ffcf8a",
+        "600 22px system-ui, sans-serif",
+      );
+      g.textAlign = "left";
+    }
     if (this.dawn) {
       g.textAlign = "right";
       say(
         this.dawn,
         W - 20,
         H - 9,
-        this.left <= 60 ? "#ff8a78" : "#ffffff",
+        this.left !== null && this.left <= 60 ? "#ff8a78" : "#ffffff",
         "600 32px system-ui, sans-serif",
       );
       g.textAlign = "left";
@@ -397,19 +533,21 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
       };
       if (v.app === "help")
         lines(
-          HELP,
-          y + 66,
-          two ? 32 : 27,
-          `${two ? 11.5 : 15.5}px ui-monospace, Menlo, monospace`,
-          two ? 15.5 : 19.6,
+          this.help,
+          y + 62,
+          two ? 36 : 28,
+          `${two ? 11.5 : 15}px ui-monospace, Menlo, monospace`,
+          two ? 14.2 : 18,
           two ? 57 : 96,
         );
+      if (v.app === "chat") this.talk(v, x, y, w, h, two ? 20 : 26);
       if (v.app === "files") {
-        const names = Object.keys(this.files);
-        if (!names.length) say("No files", x + 20, y + 76, "#6a7177");
+        const names = this.listing;
         names.forEach((n, i) =>
           say(
-            "▤  " + n + "   " + this.files[n].length + " letters",
+            n in this.files
+              ? "▤  " + n + "   " + this.files[n].length + " letters"
+              : n,
             x + 20 + (two ? 0 : (i % 2) * 420),
             y + 78 + (two ? i * 17 : Math.floor(i / 2) * 32),
           ),
@@ -458,5 +596,37 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     });
     this.texture.needsUpdate = true;
     return true;
+  }
+  // The newest lines at the bottom, right to left.
+  talk(v, x, y, w, h, size) {
+    const g = this.g;
+    g.save();
+    g.direction = "rtl";
+    g.textAlign = "right";
+    g.font = `${size}px system-ui, sans-serif`;
+    const out = [];
+    for (const m of [
+      ...this.chat,
+      ...(v.typed !== null ? [{ by: v.id, text: v.typed + "▌" }] : []),
+    ]) {
+      const c = m.by === "viewer" ? "#a33a2a" : "#1f2328";
+      let line = m.by === "viewer" ? "— " : `${word(m.by)}: `;
+      for (const t of m.text.split(/\s+/)) {
+        if (g.measureText(line + t).width > w - 40) {
+          out.push([line, c]);
+          line = "";
+        }
+        line += t + " ";
+      }
+      out.push([line, c]);
+    }
+    if (!out.length) out.push([CHAT, "#6a7177"]);
+    const lh = size * 1.5,
+      max = Math.floor((h - 60) / lh);
+    out.slice(-max).forEach(([t, c], i) => {
+      g.fillStyle = c;
+      g.fillText(t, x + w - 20, y + 76 + i * lh);
+    });
+    g.restore();
   }
 }
