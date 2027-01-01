@@ -386,9 +386,9 @@ export class Resident {
     this.world.emit("hurt", { id: this.id, by, health: this.health });
     this.feel("Sad", 1);
     if (this.health) return;
-    this.die();
+    this.die(by);
   }
-  die() {
+  die(killer) {
     this.health = 0;
     this.died = this.world.time;
     this.aim = this.look = null;
@@ -398,7 +398,7 @@ export class Resident {
     if (this.holding) this.put();
     this.posture = "lying";
     this.fall();
-    this.world.emit("death", { id: this.id });
+    this.world.emit("death", { id: this.id, killer });
   }
   // ---- senses
   forward() {

@@ -121,6 +121,7 @@ export class Mind {
     Object.assign(this, { person, world, computer, provider, eyes, host });
     this.messages = [];
     this.notes = [];
+    this.moments = [];
     this.news = ["You wake up."];
     this.thought = "";
     this.state = "asleep";
@@ -149,6 +150,7 @@ export class Mind {
       messages,
       news,
       notes: this.notes,
+      moments: this.moments,
       thought: this.thought,
       places: [...this.places],
       born: this.born,
@@ -158,6 +160,24 @@ export class Mind {
   restore(s) {
     const { id, places, ...rest } = s;
     Object.assign(this, rest, { places: new Map(places) });
+  }
+  // The few things nobody forgets, whether or not they chose to note them.
+  mark(text) {
+    if (this.moments.at(-1)?.text === text) return;
+    this.moments.push({ t: this.world.time, text });
+    // The first is how it all began: it stays.
+    if (this.moments.length > 30) this.moments.splice(1, 1);
+  }
+  memory() {
+    if (!this.moments.length) return "";
+    const ago = (t) => {
+      const m = Math.floor((this.world.time - t) / 60);
+      return m < 1 ? "just now" : m === 1 ? "a minute ago" : m + " minutes ago";
+    };
+    return (
+      "You will never forget: " +
+      this.moments.map((m) => `${m.text} (${ago(m.t)})`).join(" · ")
+    );
   }
   label(id) {
     return id === this.person.id ? "you" : id;
@@ -198,8 +218,21 @@ export class Mind {
           ? tell(d.health ? "You are hit. It hurts badly." : "", 2)
           : tell(`${d.id} is hurt.`, 1);
       case "death":
-        return mine || tell(`${d.id} falls and does not move.`, 2);
+        if (d.id === me) return;
+        this.mark(
+          d.killer === me
+            ? `you killed ${d.id}`
+            : d.killer
+              ? `${d.killer} killed ${d.id}`
+              : `${d.id} died`,
+        );
+        return tell(`${d.id} falls and does not move.`, 2);
       case "revived":
+        this.mark(
+          d.id === me
+            ? "you died, and opened your eyes again"
+            : `${d.id} was dead, and moved again`,
+        );
         return d.id === me
           ? tell("You open your eyes. You remember falling.", 2)
           : tell(`${d.id} moves again.`, 2);
@@ -246,6 +279,10 @@ export class Mind {
       case "dark":
         return tell("The light goes out. You see nothing but the screen.", 2);
       case "arrived":
+        if (d.id !== me)
+          this.mark(
+            `you were left alone, the light went out, and ${d.id} was lying there; nothing opened`,
+          );
         return d.id === me
           ? 0
           : tell(
@@ -375,6 +412,7 @@ export class Mind {
     out.push(
       `About ${s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes"} since you first woke.`,
     );
+    if (this.moments.length) out.push(this.memory());
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
     // Said again each time: everything around it is in English.
     out.push("(فكّر وتكلّم بالعربية الفصحى.)");
@@ -690,6 +728,8 @@ export class Mind {
             by: p.id,
             text: `reads ${c.page(a.page)} on the computer`,
           });
+          if (c.page(a.page) === NOTE)
+            this.mark(`you read ${NOTE} on the computer: ${c.files[NOTE]}`);
           return c.read(c.page(a.page));
         case "write":
           return c.run(await c.write(a.file, a.code, p), p);

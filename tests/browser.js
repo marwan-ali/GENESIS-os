@@ -415,6 +415,7 @@ const suites = {
       b.messages[0].content.includes("skin is green"),
     );
     assert.equal(first.messages.length, 2, "the new one knows nothing");
+    assert(!/never forget/.test(JSON.stringify(first.messages)));
     assert(/About \d seconds/.test(JSON.stringify(first.messages[1])));
     // Leave, come back: the same room.
     const before = await p.evaluate(() => {
@@ -433,6 +434,8 @@ const suites = {
       time: genesis.world.time,
       held: genesis.world.people.get("blue").holding?.id,
       notes: genesis.minds[0].notes,
+      moments: genesis.minds[0].moments.map((m) => m.text).join("\n"),
+      told: genesis.minds[0].observe(),
       files: Object.keys(genesis.computer.files),
       moons: [...genesis.world.things.values()].filter((t) => t.name === "قمر")
         .length,
@@ -453,6 +456,15 @@ const suites = {
         back.running[0] === "moon.js",
       JSON.stringify(back),
     );
+    // The words fade, these do not, even after a reload.
+    for (const m of [
+      /you read اقرأني.txt/,
+      /you killed orange/,
+      /green was lying there/,
+    ]) {
+      assert.match(back.moments, m);
+      assert.match(back.told, m);
+    }
     assert(/ولم يكن هنا من قبل/.test(back.feed));
     assert.equal(back.feed.split("قمر يظهر").length, 2, "appears only once");
     for (let i = 0; i < 40 && seen.length < count + 2; i++)
