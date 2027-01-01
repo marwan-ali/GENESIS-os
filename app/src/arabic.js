@@ -38,6 +38,7 @@ export const WORDS = {
   wall_west: "الجدار",
   help: "التعليمات",
   files: "الملفات",
+  disk: "القرص",
   programs: "البرامج",
   ball: "كرة",
 };

@@ -12,6 +12,7 @@ const said = [
   "does not get the pistol from blue",
   "picks up the second pistol",
   "reads chat on the computer",
+  "reads disk on the computer",
   "walks to desk",
   "touches wall_north",
   "picks up the empty mug",

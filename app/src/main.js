@@ -722,12 +722,14 @@ function drawDesk() {
               .join("\n")
           : p.app === "files"
             ? c.listing.join("\n")
-            : p.app === "chat"
-              ? c.chat.map((m) => `${word(m.by)}: ${m.text}`).join("\n") +
-                (p.typing ? "\n" + p.view.typed : "")
-              : c.unread
-                ? "ملف واحد غير مقروء"
-                : "";
+            : p.app === "disk"
+              ? c.disk
+              : p.app === "chat"
+                ? c.chat.map((m) => `${word(m.by)}: ${m.text}`).join("\n") +
+                  (p.typing ? "\n" + p.view.typed : "")
+                : c.unread
+                  ? "ملف واحد غير مقروء"
+                  : "";
   }
   const busy = live.filter((v) => v.busy);
   const who = c.broken

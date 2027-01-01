@@ -871,7 +871,20 @@ const suites = {
       });
       await a.act("computer_write", { file: "سري.txt", code: "لا شيء" });
       out.own = await a.act("computer_read", { page: "سري.txt" });
-      out.door = await a.act("computer_read", { page: "الملف المخفي" });
+      await a.act("computer_read", { page: "القرص" });
+      out.disk = a.observe();
+      await new Promise((ok) => setTimeout(ok, 200));
+      out.screen = c.canvas.toDataURL();
+      const pages = [
+        "1",
+        "block 2",
+        "القطعة ٣",
+        "no name",
+        "hidden",
+        "block 9",
+      ];
+      out.pages = pages.map((v) => c.page(v));
+      out.door = await a.act("computer_read", { page: "block 3" });
       out.memory = a.memory();
       b.person.die("blue");
       const code = `const H = 32, n = H * 22 + 1, P = Array.from({ length: n }, () => (Math.random() - 0.5) * 0.5);
@@ -904,6 +917,20 @@ console.log("right", r.right);`;
     });
     await p.screenshot({ path: "artifacts/free.png" });
     assert(/You wrote this/.test(r.own), r.own);
+    writeFileSync(
+      "artifacts/disk.png",
+      Buffer.from(r.screen.split(",")[1], "base64"),
+    );
+    assert(/block 3 {3}no name {3}\d+ letters/.test(r.disk), r.disk);
+    const way = "المخرج.txt";
+    assert.deepEqual(r.pages.slice(0, 5), [
+      "اقرأني.txt",
+      "example.js",
+      way,
+      way,
+      way,
+    ]);
+    assert(r.pages[5] !== way);
     // Only the sum gives it away.
     assert(!/hidden|مخفي|المخرج/i.test(r.hint), r.hint);
     const sizes = [...r.hint.matchAll(/(\d+) letters(?! used)/g)];

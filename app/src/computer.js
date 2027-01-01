@@ -120,6 +120,21 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
       `Disk   ${size({ [DOOR]: DOOR_TEXT, ...this.files })} letters used`,
     ];
   }
+  // Everything that lies on the disk, listed or not, in the order it came.
+  get blocks() {
+    return [...new Set([NOTE, "example.js", DOOR, ...Object.keys(this.files)])];
+  }
+  get disk() {
+    return [
+      ...this.blocks.map((n, i) =>
+        n in this.files
+          ? `block ${i + 1}   ${n}   ${this.files[n].length} letters`
+          : `block ${i + 1}   no name   ${DOOR_TEXT.length} letters`,
+      ),
+      "",
+      "A block is read by its number, such as block 1.",
+    ].join("\n");
+  }
   // What the computer does on its own.
   tick(dt) {
     if (this.broken) {
@@ -231,13 +246,18 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
     if (this.apps.includes(p) && p !== "editor") return p;
     if (this.chat && /يسمع|chat/.test(p)) return "chat";
     if (this.name(v) in this.files) return this.name(v);
-    if (/hidden|secret|مخفي|سر[يّ]|المخرج/.test(p)) return DOOR;
+    if (/^(the )?disk$|^(ال)?قرص$/.test(p.trim())) return "disk";
+    const block = p
+      .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .match(/^\s*(?:block|(?:ال)?قطعة)?\s*(?:رقم)?\s*(\d+)\s*$/);
+    if (block && this.blocks[block[1] - 1]) return this.blocks[block[1] - 1];
+    if (/no name|بلا اسم|hidden|secret|مخفي|سر[يّ]|المخرج/.test(p)) return DOOR;
     if (p.includes("اقرأ") || p.includes("unread")) return NOTE;
     return this.name(v);
   }
   read(page, id) {
     if (page === DOOR) this.files[DOOR] = DOOR_TEXT;
-    if (this.apps.includes(page)) this.open(id, page);
+    if (page === "disk" || this.apps.includes(page)) this.open(id, page);
     else this.open(id, "editor", page);
     if (page === NOTE) {
       this.unread = false;
@@ -346,6 +366,7 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
   }
   content(v) {
     if (v.app === "help") return "help\n" + this.help;
+    if (v.app === "disk") return "disk\n" + this.disk;
     if (v.app === "chat")
       return (
         `chat, ${CHAT}\n` +
@@ -545,6 +566,7 @@ room.after(3000, () => room.light({ color: "#ffd9a3" }));`,
           two ? 14.2 : 18,
           two ? 57 : 96,
         );
+      if (v.app === "disk") lines(this.disk, y + 74, 20);
       if (v.app === "chat") this.talk(v, x, y, w, h, two ? 20 : 26);
       if (v.app === "files") {
         const names = this.listing;
