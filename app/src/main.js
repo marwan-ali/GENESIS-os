@@ -5,6 +5,7 @@ import "@fontsource/noto-sans-arabic/arabic-700.css";
 import "@fontsource/noto-kufi-arabic/arabic-700.css";
 import { CAST } from "./cast.js";
 import { model, onProgress } from "./load.js";
+import { grade, pings, watch } from "./ping.js";
 import { Place } from "./place.js";
 import { Person, loadClips } from "./person.js";
 import { Network, RIVAL, DATA } from "./network.js";
@@ -770,13 +771,15 @@ function drawLog(more) {
   if (end) o.scrollTop = o.scrollHeight;
 }
 const facts = () => ({
-  speed: Object.entries(provider?.times || {}).map(
-    ([id, t]) =>
-      `${word(id)}: ${t.n} فكرة، المعدّل ${(t.sum / t.n).toFixed(1)} ث، الأبطأ ${t.max.toFixed(1)} ث، ${Object.entries(
-        t.by,
-      )
-        .map(([m, n]) => `${m} ×${n}`)
-        .join("، ")}`,
+  speed: pings().concat(
+    Object.entries(provider?.times || {}).map(
+      ([id, t]) =>
+        `${word(id)}: ${t.n} فكرة، المعدّل ${(t.sum / t.n).toFixed(1)} ث، الأبطأ ${t.max.toFixed(1)} ث، ${Object.entries(
+          t.by,
+        )
+          .map(([m, n]) => `${m} ×${n}`)
+          .join("، ")}`,
+    ),
   ),
   faults: Object.entries(provider?.faults || {}).map(([m, e]) => `${m}: ${e}`),
   clock: clock(place),
@@ -1445,6 +1448,13 @@ async function newest() {
   } catch {}
 }
 newest();
+watch((ms) => {
+  for (const n of document.querySelectorAll(".ping")) {
+    n.hidden = false;
+    n.textContent = ms === null ? "لا اتصال" : `${Math.round(ms)} ms`;
+    n.dataset.is = grade(ms);
+  }
+});
 document.addEventListener(
   "visibilitychange",
   () => document.hidden || newest(),

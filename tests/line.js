@@ -10,11 +10,18 @@ const s = await start(),
 p.on("pageerror", (e) => errors.push(e.message));
 let down = false,
   got = 0;
+const back = new Set();
 await p.route("https://openrouter.ai/**", async (r) => {
+  if (down) return r.abort("internetdisconnected");
   if (r.request().method() === "GET") return r.fulfill({ json: { data: [] } });
   if (down) return r.abort("internetdisconnected");
   await new Promise((ok) => setTimeout(ok, 300));
   got++;
+  back.add(
+    /^You are (\w+( \w+)?) \(/.exec(
+      r.request().postDataJSON().messages[0].content,
+    )[1],
+  );
   await r
     .fulfill({
       json: {
@@ -57,17 +64,24 @@ const a = await day();
 await p.waitForTimeout(20000);
 await p.screenshot({ path: "artifacts/shots/line.png" });
 assert.equal(await day(), a, "the clock waits");
-const n = got;
+assert.equal(await p.textContent("#top .ping"), "لا اتصال");
+back.clear();
 down = false;
 await p.waitForFunction((a) => app.place.day > a, a, { timeout: 8000 });
-await p.waitForTimeout(4000);
-assert(got >= n + 6, "all of them go on " + (got - n));
+for (let k = 0; k < 24 && back.size < 6; k++) await p.waitForTimeout(500);
+assert.equal(back.size, 6, "all of them go on: " + [...back]);
 assert(
   !/انقطع/.test(
     (await p.isVisible("#notice")) ? await p.textContent("#notice") : "",
   ),
 );
 assert(!errors.length, errors.join("\n"));
+await p.waitForFunction(
+  () => /^\d+ ms$/.test(document.querySelector("#top .ping").textContent),
+  null,
+  { timeout: 9000 },
+);
+await p.screenshot({ path: "artifacts/shots/ping.png" });
 console.log("ok line");
 await s.close();
 process.exit();

@@ -653,3 +653,28 @@ h1 {
     #2a2c20 calc(var(--done, 0) * 100%)
   );
 }
+.ping {
+  display: inline-block;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px #000;
+}
+.ping[hidden] {
+  display: none;
+}
+.ping[data-is="good"] {
+  color: #9fe0b0;
+}
+.ping[data-is="fair"] {
+  color: #f0d27a;
+}
+.ping:is([data-is="poor"], [data-is="dead"]) {
+  color: #ff9a86;
+}
+/* Coloured letters need something dark behind them: the walls are pale. */
+#top .ping {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgb(16 28 22 / 88%);
+  white-space: nowrap;
+}
