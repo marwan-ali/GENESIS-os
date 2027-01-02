@@ -461,7 +461,8 @@ summary {
   z-index: 6;
   display: grid;
   grid-template-columns: 1.1fr 1fr;
-  align-items: center;
+  /* safe: when it does not fit, the top must stay within reach */
+  align-items: safe center;
   gap: 24px;
   padding: 16px max(28px, env(safe-area-inset-right)) 16px
     max(28px, env(safe-area-inset-left));
@@ -508,6 +509,20 @@ h1 {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 8px;
+}
+#ask label {
+  display: block;
+}
+#ask > div {
+  display: flex;
+  gap: 8px;
+}
+#keysays {
+  margin: 0;
+  color: #9fe0b0;
+}
+#keysays.bad {
+  color: var(--red);
 }
 #kept {
   display: flex;
@@ -608,4 +623,23 @@ h1 {
 #fields select {
   direction: ltr;
   text-overflow: ellipsis;
+}
+/* A phone on its side with the browser's bars still showing. */
+@media (orientation: landscape) and (max-height: 400px) {
+  #start {
+    padding-block: 8px;
+  }
+  #fields {
+    gap: 5px;
+  }
+  #fields :is(button, input, select) {
+    min-height: 36px;
+  }
+  #fields label {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  #fields small {
+    font-size: 11px;
+  }
 }

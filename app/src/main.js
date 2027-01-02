@@ -15,6 +15,7 @@ import {
   FALLBACK,
   ROUTER,
   Script,
+  check,
   models,
 } from "./provider.js";
 import * as sound from "./sound.js";
@@ -1420,10 +1421,44 @@ function door() {
   $("fresh").hidden = !old;
   $("wake").textContent = old ? `أكمل اليوم (${clock(old)})` : "ابدأ اليوم";
 }
-$("forget").onclick = () => (store.set(KEY, null), door());
+const keySays = (text, bad) => {
+  $("keysays").textContent = text;
+  $("keysays").hidden = !text;
+  $("keysays").classList.toggle("bad", !!bad);
+};
+async function activate() {
+  // Copying on a phone often brings a space or a line along.
+  const k = $("key").value.replace(/\s+/g, "");
+  if (!k) {
+    keySays("الصق المفتاح أولاً.", true);
+    return $("key").focus();
+  }
+  $("activate").disabled = true;
+  keySays("نسأل OpenRouter…");
+  let good;
+  try {
+    good = await check(k);
+  } catch {}
+  $("activate").disabled = false;
+  if (good === false)
+    return keySays("رفض OpenRouter هذا المفتاح. انسخه كاملاً من جديد.", true);
+  store.set(KEY, k);
+  $("key").blur();
+  door();
+  keySays(
+    good ? "المفتاح يعمل. ابدأ اليوم." : "حُفظ المفتاح، ولم نستطع فحصه الآن.",
+  );
+}
+$("activate").onclick = activate;
+$("key").onkeydown = (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  activate();
+};
+$("forget").onclick = () => (store.set(KEY, null), keySays(""), door());
 const launch = (day) => {
-  const k = store.get(KEY) || $("key").value.trim();
-  if (!k) return $("key").focus();
+  const k = store.get(KEY) || $("key").value.replace(/\s+/g, "");
+  if (!k) return activate();
   store.set(KEY, k);
   store.set("genesis.model", $("model").value);
   store.set("genesis.free", $("free").value);

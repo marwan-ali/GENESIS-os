@@ -86,14 +86,21 @@
           <span>المفتاح محفوظ هنا <bdi id="tail" dir="ltr"></bdi></span>
           <button id="forget" type="button">حذف</button>
         </div>
-        <label id="ask"
-          >مفتاح OpenRouter<input
-            id="key"
-            type="password"
-            dir="ltr"
-            autocomplete="current-password"
-            placeholder="sk-or-…"
-        /></label>
+        <div id="ask">
+          <label for="key">مفتاح OpenRouter</label>
+          <div>
+            <input
+              id="key"
+              type="password"
+              dir="ltr"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="sk-or-…"
+            />
+            <button id="activate" type="button" class="main">تفعيل</button>
+          </div>
+        </div>
+        <p id="keysays" role="status" hidden></p>
         <div class="two">
           <label>زيد وسلمى وليلى<select id="model"></select></label>
           <label

@@ -72,6 +72,16 @@ export const pick = (data) =>
       in: m.pricing?.prompt * 1e6,
       out: m.pricing?.completion * 1e6,
     }));
+// Is this key good? Asks OpenRouter, which answers without charging.
+export async function check(key) {
+  const r = await fetch(URL + "key", {
+    headers: { Authorization: "Bearer " + key },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (r.ok) return true;
+  if (r.status === 401 || r.status === 403) return false;
+  throw Error("HTTP " + r.status);
+}
 export class DeepSeek {
   constructor({ key, model, onCost, patience = 90 }) {
     Object.assign(this, { key, model, onCost, patience, quiet: true });

@@ -22,6 +22,11 @@ const tool = (name, a) => ({
 });
 await cx.route("https://openrouter.ai/**", async (r) => {
   const q = r.request();
+  if (q.url().endsWith("/key"))
+    return r.fulfill({
+      status: /test/.test(q.headers().authorization) ? 200 : 401,
+      json: { data: {} },
+    });
   if (q.method() === "GET")
     return r.fulfill({
       json: {
@@ -94,7 +99,25 @@ const open = async () => {
 };
 const shot = (n) => p.screenshot({ path: `artifacts/shots/${n}.png` });
 await open();
-await p.fill("#key", "sk-or-test-1234");
+await p.setViewportSize({ width: 800, height: 310 });
+await shot("k1");
+await p.click("#activate");
+assert(await p.isVisible("#keysays.bad"), "an empty key is told so");
+await p.fill("#key", "sk-or-wrong");
+await p.click("#activate");
+await p.waitForSelector('#keysays.bad:has-text("رفض")');
+assert(await p.isVisible("#ask"));
+await p.fill("#key", " sk-or-test-1234 ");
+await p.click("#activate");
+await p.waitForSelector('#keysays:has-text("يعمل")');
+assert((await p.textContent("#tail")).includes("1234"));
+const low = await p.locator("#wake").boundingBox();
+assert(low.y + low.height <= 310, "the start button is within a low screen");
+await shot("k2");
+await p.setViewportSize({ width: 390, height: 700 });
+await shot("k3");
+await p.setViewportSize({ width: 860, height: 390 });
+
 await p.click("#wake");
 await p.waitForTimeout(6000);
 assert(sent.length >= 6, "all six think");
