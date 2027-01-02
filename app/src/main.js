@@ -1391,6 +1391,25 @@ const KEY = "genesis.key",
       } catch {}
     },
   };
+// GitHub lets browsers keep an old page for ten minutes, and an installed one
+// stays open for days. Ask for the newest, as long as no day has begun.
+$("built").textContent = BUILT;
+async function newest() {
+  if (begun || import.meta.env.DEV) return;
+  try {
+    const html = await (await fetch("./", { cache: "reload" })).text(),
+      name = /index-[\w-]+\.js/.exec(html)?.[0];
+    if (!name || begun || import.meta.url.includes(name)) return;
+    if (sessionStorage.getItem("asked") === name) return;
+    sessionStorage.setItem("asked", name);
+    location.reload();
+  } catch {}
+}
+newest();
+document.addEventListener(
+  "visibilitychange",
+  () => document.hidden || newest(),
+);
 let old = null,
   cheap; // stands in when the free ones run dry
 function door() {
