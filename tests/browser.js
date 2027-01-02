@@ -11,7 +11,9 @@ const s = await start(),
   p = await cx.newPage(),
   errors = (p.setDefaultTimeout(8000), []),
   sent = [];
-let size = 0;
+let size = 0,
+  dry = false;
+const asked = [];
 p.on("pageerror", (e) => errors.push(e.stack));
 const tool = (name, a) => ({
   id: "c" + Math.random(),
@@ -24,20 +26,38 @@ await cx.route("https://openrouter.ai/**", async (r) => {
     return r.fulfill({
       json: {
         data: [
-          {
-            id: "deepseek/deepseek-v4-flash",
-            name: "DeepSeek: V4 Flash",
-            supported_parameters: ["tools"],
-            pricing: { prompt: "0.0000001", completion: "0.0000002" },
-            architecture: { input_modalities: ["text"] },
-          },
-        ],
+          ["deepseek/deepseek-v4-flash", 1e-7, 2e-7],
+          ["qwen/big:free", 0, 0],
+          ["google/other:free", 0, 0],
+          ["nobody/mute:free", 0, 0, []],
+          ["mistral/tiny", 2e-8, 4e-8],
+          ["qwen/mid", 9e-8, 2e-7],
+        ].map(([id, a, b, t = ["tools"]], k) => ({
+          id,
+          name: "Firm: " + id.split("/")[1],
+          created: k,
+          context_length: 128000,
+          supported_parameters: t,
+          pricing: { prompt: String(a), completion: String(b) },
+        })),
       },
     });
   const b = q.postDataJSON(),
     sys = b.messages[0].content,
     last = b.messages.at(-1).content;
   size = Math.max(size, q.postData().length);
+  asked.push([/^You are (\w+( \w+)?) \(/.exec(sys)[1], b.model]);
+  // The free ones run dry after a while.
+  if (/free$/.test(b.model) && dry)
+    return r.fulfill({
+      status: 429,
+      json: {
+        error: {
+          code: 429,
+          message: "Rate limit exceeded: free-models-per-day",
+        },
+      },
+    });
   sent.push({
     sys,
     last,
@@ -87,6 +107,13 @@ assert(
   !sent.some((x) => x.tools.includes("answer_voice")),
   "nobody expects a voice",
 );
+const by = (who) =>
+  [...new Set(asked.filter((a) => a[0] === who).map((a) => a[1]))].join();
+for (const w of ["Zayd", "Salma", "Layla"])
+  assert.equal(by(w), "deepseek/deepseek-v4-flash");
+for (const w of ["Yusuf", "Karim"]) assert.equal(by(w), "qwen/big:free");
+assert.equal(by("Abu Nabil"), "mistral/tiny");
+dry = true;
 // a messenger, and only he hears
 await p.click('#people button:has-text("يوسف")');
 await p.click('#card button:has-text("رسولي")');
@@ -102,6 +129,15 @@ const heard = sent.filter((x) => x.last.includes("أنا معك"));
 assert(
   heard.length && heard.every((x) => x.sys.startsWith("You are Yusuf")),
   "only the messenger hears",
+);
+assert.equal(
+  asked.findLast((a) => a[0] === "Yusuf")[1],
+  "mistral/tiny",
+  "when the free runs dry, the cheap takes over",
+);
+assert(
+  asked.filter((a) => /free$/.test(a[1])).length < 6,
+  "a dry well is not asked again",
 );
 await shot("u1");
 await p.click("#whisperclose");

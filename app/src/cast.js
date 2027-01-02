@@ -1,5 +1,6 @@
 // Who works here. Five are given a name, a trade and a nature, no more: what
 // they become is theirs. Only the manager is written.
+// tier: which model thinks for them (free, light, or DeepSeek when not said).
 export const CAST = [
   {
     id: "zayd",
@@ -25,6 +26,7 @@ export const CAST = [
   },
   {
     id: "yusuf",
+    tier: "free",
     ar: "يوسف",
     sex: "m",
     body: "m5",
@@ -47,6 +49,7 @@ export const CAST = [
   },
   {
     id: "karim",
+    tier: "free",
     ar: "كريم",
     sex: "m",
     body: "m3",
@@ -58,6 +61,7 @@ export const CAST = [
   },
   {
     id: "manager",
+    tier: "light",
     ar: "أبو نبيل",
     sex: "m",
     body: "m7",

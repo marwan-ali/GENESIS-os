@@ -6,8 +6,55 @@ export async function models() {
   const r = await fetch(URL + "models");
   if (!r.ok) throw Error("HTTP " + r.status);
   const { data } = await r.json();
-  return pick(data);
+  return { main: pick(data), free: pickFree(data), light: pickLight(data) };
 }
+const row = (m) => ({
+  id: m.id,
+  name: m.name,
+  in: m.pricing?.prompt * 1e6,
+  out: m.pricing?.completion * 1e6,
+});
+const acts = (m) =>
+  m.supported_parameters?.includes("tools") &&
+  !(m.context_length < 32000) &&
+  !/guard|safe|ocr|embed|image|audio/i.test(m.id);
+// Families that know Arabic well enough to hold a conversation, best first.
+const SPEAK = [
+  "deepseek",
+  "qwen",
+  "google",
+  "z-ai",
+  "moonshot",
+  "openai",
+  "meta-llama",
+  "mistral",
+  "nvidia",
+];
+const rank = (m) => {
+  const i = SPEAK.findIndex((f) => m.id.startsWith(f));
+  return i < 0 ? 99 : i;
+};
+// OpenRouter's own router takes whichever free model is awake.
+export const ROUTER = {
+  id: "openrouter/free",
+  name: "أيّ نموذج مجاني",
+  in: 0,
+  out: 0,
+};
+export const pickFree = (data) => [
+  ...data
+    .filter((m) => m.id.endsWith(":free") && acts(m))
+    .sort((a, b) => rank(a) - rank(b) || b.created - a.created)
+    .map(row),
+  ROUTER,
+];
+// The cheapest that can act: not clever, and that is the point.
+export const pickLight = (data) =>
+  data
+    .filter((m) => +m.pricing?.prompt > 0 && acts(m) && rank(m) < 99)
+    .map(row)
+    .sort((a, b) => a.in * 10 + a.out - b.in * 10 - b.out)
+    .slice(0, 12);
 export const pick = (data) =>
   data
     .filter(
@@ -26,11 +73,14 @@ export const pick = (data) =>
       out: m.pricing?.completion * 1e6,
     }));
 export class DeepSeek {
-  constructor({ key, model, onCost }) {
-    Object.assign(this, { key, model, onCost, quiet: true });
+  constructor({ key, model, onCost, patience = 90 }) {
+    Object.assign(this, { key, model, onCost, patience, quiet: true });
   }
   async next({ messages, tools, signal }) {
-    const limit = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
+    const limit = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(this.patience * 1000),
+    ]);
     const r = await fetch(URL + "chat/completions", {
       method: "POST",
       signal: limit,
@@ -50,7 +100,7 @@ export class DeepSeek {
     });
     const body = await r.json().catch((e) => {
       // Broken off in the middle is not the same as broken.
-      if (e.name === "AbortError") throw e;
+      if (/Abort|Timeout/.test(e.name)) throw e;
       return {};
     });
     const problem = body.error || body.choices?.[0]?.error;
@@ -68,6 +118,72 @@ export class DeepSeek {
     const m = body.choices?.[0]?.message;
     if (!m) throw Error("ردّ فارغ.");
     return m;
+  }
+}
+// Who thinks with what. Two think for free, the manager thinks cheaply, the rest
+// with DeepSeek. Whoever's model fails borrows the next one down the list.
+export class Crew {
+  real = true;
+  constructor({ key, main, free, light, onCost, onSwitch }) {
+    this.rows = {
+      main: [main],
+      free: [...free, light, main],
+      light: [light, main],
+    };
+    for (const k in this.rows)
+      this.rows[k] = [...new Set(this.rows[k].filter(Boolean))];
+    Object.assign(this, {
+      key,
+      onCost,
+      onSwitch,
+      minds: {},
+      rest: {},
+      now: {},
+    });
+  }
+  // Seconds between thoughts: what is free is also counted.
+  pace(tier) {
+    return { free: 25, light: 14 }[tier] || 7;
+  }
+  async next(ask) {
+    const { id, tier = "main" } = ask.mind.person,
+      row = this.rows[tier];
+    for (const model of row) {
+      const last = model === row.at(-1);
+      if (!last && this.rest[model] > Date.now()) continue;
+      const m = (this.minds[model] ||= new DeepSeek({
+        key: this.key,
+        model,
+        onCost: this.onCost,
+        patience: last ? 90 : 35,
+      }));
+      try {
+        const reply = await m.next(ask);
+        if (
+          !reply.tool_calls?.length &&
+          !String(reply.content || "").trim() &&
+          !last
+        )
+          throw Error("ردّ فارغ.");
+        // Another model may not accept this one's private notes.
+        if (tier !== "main") delete reply.reasoning_details;
+        if (this.now[id] !== model) {
+          const before = this.now[id];
+          this.now[id] = model;
+          this.onSwitch?.(id, model, before);
+        }
+        return reply;
+      } catch (e) {
+        if (e.name === "AbortError" || e.status === 401 || last) throw e;
+        const daily = e.status === 429 && /per.day|daily/i.test(e.message);
+        // The daily count is one for all free models, and starts over at
+        // midnight in Greenwich.
+        for (const f of daily ? row.filter((r) => /free$/.test(r)) : [model])
+          this.rest[f] = daily
+            ? new Date().setUTCHours(24, 0, 0, 0)
+            : Date.now() + (e.status === 429 ? 60000 : 300000);
+      }
+    }
   }
 }
 // A written scene, for looking around without a key. Not minds.

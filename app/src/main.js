@@ -9,7 +9,14 @@ import { Person, loadClips } from "./person.js";
 import { Network, RIVAL, DATA } from "./network.js";
 import { Screen } from "./screen.js";
 import { Mind } from "./mind.js";
-import { DeepSeek, FALLBACK, Script, models } from "./provider.js";
+import {
+  Crew,
+  DeepSeek,
+  FALLBACK,
+  ROUTER,
+  Script,
+  models,
+} from "./provider.js";
 import * as sound from "./sound.js";
 import * as saved from "./save.js";
 import { DAY, DOING, clock, minutes, things, word } from "./words.js";
@@ -389,6 +396,7 @@ function doing(m) {
 }
 function select(o) {
   selected = o;
+  $("whisper").hidden = true;
   $("god").hidden = true;
   $("powers").setAttribute("aria-expanded", false);
   drawPeople();
@@ -397,7 +405,8 @@ function select(o) {
 }
 function drawCard() {
   const c = $("card");
-  if (selected && !$("whisper").hidden) $("whisper").hidden = true;
+  // Never over a conversation.
+  if (!$("whisper").hidden) return;
   c.hidden = !selected;
   if (!selected) return;
   c.replaceChildren();
@@ -425,6 +434,12 @@ function drawCard() {
       t.id = "thought";
       if (!m?.thought && o.sex === "f") t.textContent = "لم تفكّر بعد.";
       c.append(t);
+      const with_ = provider?.now?.[o.id];
+      if (with_) {
+        const n = el("small", with_.replace(/^.*\//, ""));
+        n.dir = "ltr";
+        c.append(n);
+      }
       row.append(
         button(
           view === "eyes"
@@ -1321,11 +1336,11 @@ async function begin(who, old) {
   drawViews();
   for (const m of minds)
     setTimeout(() => m.live(), m.person.boss ? 0 : 1200 + Math.random() * 5000);
-  if (who instanceof DeepSeek) setInterval(saveNow, 20000);
+  if (who.real) setInterval(saveNow, 20000);
 }
 let saving = false;
 async function saveNow() {
-  if (!begun || saving || !(provider instanceof DeepSeek)) return;
+  if (!begun || saving || !provider.real) return;
   saving = true;
   try {
     await saved.keep(
@@ -1391,14 +1406,28 @@ const launch = (day) => {
   if (!k) return $("key").focus();
   store.set(KEY, k);
   store.set("genesis.model", $("model").value);
+  store.set("genesis.free", $("free").value);
+  store.set("genesis.light", $("light").value);
   store.set("genesis.budget", $("budget").value);
   wide();
   awake();
   const limit = Math.max(0.01, +$("budget").value || 0.5);
   let spent = 0;
-  const who = new DeepSeek({
+  const who = new Crew({
     key: k,
-    model: $("model").value,
+    main: $("model").value,
+    // The chosen one first, two more behind it, then whichever is awake.
+    free: [
+      $("free").value,
+      ...[...$("free").options].map((o) => o.value).slice(0, 2),
+      ROUTER.id,
+    ],
+    light: $("light").value,
+    onSwitch(id, model, before) {
+      const o = place.people.get(id);
+      if (/free$/.test(before || "") && !/free$/.test(model))
+        hint(`نفد المجاني الآن، و${o.ar} يفكّر مؤقتاً بنموذج رخيص.`);
+    },
     onCost(c) {
       spent += c;
       used += c;
@@ -1498,19 +1527,27 @@ if (new URLSearchParams(location.search).has("test"))
   };
 (async () => {
   $("model").append(new Option("DeepSeek", FALLBACK));
+  $("free").append(new Option(ROUTER.name, ROUTER.id));
+  $("light").append(new Option("DeepSeek", FALLBACK));
+  const fill = (id, list) => {
+    if (!list.length) return;
+    $(id).replaceChildren(
+      ...list.map((m) => {
+        const name = m.name.replace(/^.*?: /, "").replace(/ \(free\)/, "");
+        return new Option(
+          m.in ? `${name} · $${m.in.toFixed(2)}/${m.out.toFixed(2)}` : name,
+          m.id,
+        );
+      }),
+    );
+    $(id).value = store.get("genesis." + id) || list[0].id;
+    if (!$(id).value) $(id).selectedIndex = 0;
+  };
   models()
     .then((l) => {
-      $("model").replaceChildren(
-        ...l.map(
-          (m) =>
-            new Option(
-              `${m.name.replace("DeepSeek: ", "")} · $${m.in.toFixed(2)}/${m.out.toFixed(2)}`,
-              m.id,
-            ),
-        ),
-      );
-      $("model").value = store.get("genesis.model") || l[0].id;
-      if (!$("model").value) $("model").selectedIndex = 0;
+      fill("model", l.main);
+      fill("free", l.free);
+      fill("light", l.light);
     })
     .catch(() => {});
   if (store.get("genesis.budget"))

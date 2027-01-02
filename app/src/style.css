@@ -224,6 +224,12 @@ button.danger {
   max-height: 7.8em;
   overflow: auto;
 }
+#card small {
+  display: block;
+  color: var(--soft);
+  text-align: right;
+  margin: -4px 0 8px;
+}
 #god small {
   display: block;
   color: var(--soft);
@@ -478,7 +484,7 @@ h1 {
 }
 #fields {
   display: grid;
-  gap: 9px;
+  gap: 7px;
   max-width: 400px;
   width: 100%;
   justify-self: center;
@@ -598,4 +604,8 @@ h1 {
   * {
     transition: none !important;
   }
+}
+#fields select {
+  direction: ltr;
+  text-overflow: ellipsis;
 }

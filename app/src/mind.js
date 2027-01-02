@@ -4,8 +4,7 @@ import { MANUAL, RIVAL, clean } from "./network.js";
 import { GESTURES } from "./person.js";
 import { ROOMS } from "./place.js";
 import { clock, minutes, DAY } from "./words.js";
-const KEEP = 26, // messages
-  BREATH = 7; // seconds between two thoughts, if nothing happens
+const KEEP = 26; // messages
 const MAP = `Places and things, by the names the tools know:
 - hall: a very large room under a low glowing ceiling, green carpet. In the middle five joined desks: desk_1..desk_5, each with computer_N, chair_N, bin_N, papers_N, pencils_N. board (a whiteboard on the west wall), manager_desk with computer_6, manager_chair, lamp, month (the employee of the month, framed), sign, clock, copier, box_1..3, files_1..6, shelves, armchair_1..3 round low_table, coat_stand, extinguisher, plant_2, plant_3, bush_1, bush_2.
 - kitchen: the break room, through the opening in the north wall. table with seat_1..seat_5, cake, croissant, apple_1, apple_2, mug_1..; fridge, microwave, toaster, coffee, counter with a sink, cooler (water), vending (snacks), kitchen_bin, plant_1. On the wall, in plain sight, case: a glass case with a pistol in it. No one has ever said why.
@@ -1605,6 +1604,8 @@ export class Mind {
   async once() {
     const p = this.person;
     const since = this.place.time - (this.began ?? -99);
+    // So long between two thoughts, if nothing happens.
+    const BREATH = this.provider.pace?.(p.tier) ?? 7;
     if (since < BREATH && !this.news.length) {
       let left = BREATH - since,
         up = false;
