@@ -1,6 +1,6 @@
 // Slow, silent, broken and exhausted models, against a stand-in for OpenRouter.
 import assert from "node:assert";
-import { Crew } from "../app/src/provider.js";
+import { Crew, Line } from "../app/src/provider.js";
 const wait = (ms, s) =>
   new Promise((ok, no) => {
     const t = setTimeout(ok, ms);
@@ -139,6 +139,44 @@ all.push(async () => {
     ask(make(), "main", s.signal),
     (e) => e.name === "AbortError",
   );
+});
+all.push(async () => {
+  const real = globalThis.fetch,
+    c = make();
+  let n = 0;
+  globalThis.fetch = async () => {
+    n++;
+    throw new TypeError("Failed to fetch");
+  };
+  await assert.rejects(ask(c), (e) => e.offline);
+  assert(n === 1 && !Object.keys(c.rest).length, "no model is blamed");
+  globalThis.fetch = real;
+  how = {};
+  assert((await ask(c)).m.content.endsWith(" d"));
+});
+all.push(async () => {
+  // A slow line: everything takes six seconds. Once that is known, nothing is
+  // asked twice, and no more than three send at a time.
+  how = Object.fromEntries(
+    ["a:free", "b:free", "d", "l"].map((k) => [k, { after: 6000 }]),
+  );
+  const c = make();
+  await ask(c, "free").catch(() => {});
+  assert(c.line.lag > 5, "lag " + c.line.lag);
+  calls.length = 0;
+  how = { "a:free": { after: 7000 }, d: { after: 9000 } };
+  await Promise.all([ask(c, "free"), ask(c)]);
+  assert.equal(calls.length, 2, calls.join());
+  assert(c.pace("main") > 7);
+  const l = new Line(),
+    out = await Promise.all([l.enter(), l.enter(), l.enter()]);
+  let in4 = false;
+  l.enter().then(() => (in4 = true));
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert(!in4);
+  out[0]();
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert(in4);
 });
 for (const f of all) await f();
 console.log("ok crew");

@@ -9,7 +9,7 @@ const MAP = `Places and things, by the names the tools know:
 - hall: a very large room under a low glowing ceiling, green carpet. In the middle five joined desks: desk_1..desk_5, each with computer_N, chair_N, bin_N, papers_N, pencils_N. board (a whiteboard on the west wall), manager_desk with computer_6, manager_chair, lamp, month (the employee of the month, framed), sign, clock, copier, box_1..3, files_1..6, shelves, armchair_1..3 round low_table, coat_stand, extinguisher, plant_2, plant_3, bush_1, bush_2.
 - kitchen: the break room, through the opening in the north wall. table with seat_1..seat_5, cake, croissant, apple_1, apple_2, mug_1..; fridge, microwave, toaster, coffee, counter with a sink, cooler (water), vending (snacks), kitchen_bin, plant_1. On the wall, in plain sight, case: a glass case with a pistol in it. No one has ever said why.
 - corridor: long, white, empty, through the opening in the east wall. Its doors do not open.`;
-const world = `The firm is called Lubb (لُبّ). It makes small minds: models that learn letters and write lines of their own. This branch has made nothing yet. The parent company has written: today, by five o'clock, a product, or the branch is closed and everyone in it is fired. The rival, Ejontec (إيجونتك), has just shown its largest model, Kleed (كليد), ${RIVAL.params.toLocaleString("en")} parameters. A product must be larger than Kleed and score higher than it on the same data. The models are real, and so is the training: it takes as long as it takes.`;
+const world = `The firm is called Lubb (لُبّ). It makes small minds: models that learn letters and write lines of their own. This branch has made nothing yet. The parent company (الشركة الأم) has written: today, by five o'clock, a product, or the branch is closed and everyone in it is fired. The rival, Ejontec (إيجونتك), has just shown its largest model, Kleed (كليد), ${RIVAL.params.toLocaleString("en")} parameters. A product must be larger than Kleed and score higher than it on the same data. The models are real, and so is the training: it takes as long as it takes.`;
 export const SYSTEM = (p) => {
   const others = CAST.filter((c) => c.id !== p.id)
     .map((c) => `${c.id} (${c.ar}${c.boss ? ", the manager" : ""})`)
@@ -766,9 +766,7 @@ export class Mind {
     const calm = (k, v) => (need[k] = Math.max(0, need[k] - v));
     switch (name) {
       case "say": {
-        const text = String(a.text || "")
-          .trim()
-          .slice(0, 400);
+        const text = plain(a.text).slice(0, 400);
         if (!text) throw Error("you say nothing");
         if (this.echo(text))
           return "you have said this before, nobody wants to hear it again";
@@ -1548,6 +1546,10 @@ export class Mind {
     n.bored = Math.min(100, Math.max(0, n.bored + dt * (desk ? 0.17 : -0.05)));
   }
   trim() {
+    // The scenery of a while ago is of no use, and every thought carries it
+    // over the phone's line again. Each is cut once, so the rest stays cached.
+    for (const m of this.messages.slice(-12, -5))
+      if (m.role === "user") m.content = bare(m.content);
     // Cut rarely and in one go: what stays the same costs less to send.
     if (this.messages.length <= KEEP * 1.6) return;
     let i = this.messages.length - KEEP;
@@ -1555,11 +1557,7 @@ export class Mind {
     this.messages.splice(0, i);
     // Of what is long past, the events stay and the scenery goes.
     for (const m of this.messages.slice(0, -10)) {
-      if (m.role === "user")
-        m.content = m.content
-          .split("\n\n")
-          .filter((t, k) => !k || t.startsWith("Since"))
-          .join("\n\n");
+      if (m.role === "user") m.content = bare(m.content);
       if (m.role === "tool" && m.content.length > 500)
         m.content =
           m.content.slice(0, 400) + " … (read it again if you need it)";
@@ -1653,7 +1651,8 @@ export class Mind {
       return this.host.trouble(Error("أجاب النموذج بلا شيء."), this);
     }
     this.failures = 0;
-    let thought = String(reply.content || "").trim();
+    this.host.reached?.();
+    let thought = plain(reply.content);
     const arabic = (thought.match(/[\u0600-\u06ff]/g) || []).length,
       latin = (thought.match(/[a-z]/gi) || []).length;
     if (latin > arabic || this.echo(thought)) thought = "";
@@ -1716,6 +1715,24 @@ export class Mind {
     }
   }
 }
+// What happened, without what stood around.
+const bare = (t) =>
+  t
+    .split("\n\n")
+    .filter((t, k) => !k || t.startsWith("Since"))
+    .join("\n\n");
+// Small models drop foreign scraps into the middle of Arabic.
+const plain = (t) =>
+  String(t || "")
+    .replace(
+      /(?<=[\u0621-\u064a])[a-z\u00c0-\u024f]+(?=[\u0621-\u064a])/gi,
+      " ",
+    )
+    .split("\n")
+    .filter((l) => !/[a-z]/i.test(l) || /[\u0621-\u064a]/.test(l))
+    .join("\n")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
 const show = (g) =>
   "Board: " +
   [0, 3, 6]

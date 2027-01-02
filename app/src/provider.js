@@ -159,7 +159,9 @@ export class DeepSeek {
   constructor({ key, model, onCost, fast }) {
     Object.assign(this, { key, model, onCost, fast, quiet: true });
   }
-  async next({ messages, tools, signal, onFirst }) {
+  async next({ messages, tools, signal, onFirst, onStart, line }) {
+    const leave = await line?.enter(signal);
+    onStart?.();
     const stop = new AbortController(),
       limit = AbortSignal.any([signal, stop.signal]);
     let timer, body;
@@ -171,7 +173,7 @@ export class DeepSeek {
         s * 1000,
       );
     };
-    alive(40);
+    alive(Math.max(25, 4 * (line?.lag || 0)));
     try {
       const r = await fetch(URL + "chat/completions", {
         method: "POST",
@@ -193,6 +195,8 @@ export class DeepSeek {
           usage: { include: true },
         }),
       });
+      // It is all sent: the next one may go.
+      leave?.();
       if (r.ok && /event-stream/.test(r.headers.get("content-type"))) {
         const watched = {
           body: r.body.pipeThrough(
@@ -218,10 +222,12 @@ export class DeepSeek {
     } catch (e) {
       if (this.quiet && /reasoning/i.test(e.message)) {
         this.quiet = false;
-        return this.next({ messages, tools, signal, onFirst });
+        leave?.();
+        return this.next({ messages, tools, signal, onFirst, onStart, line });
       }
       throw e;
     } finally {
+      leave?.();
       clearTimeout(timer);
     }
     this.onCost(+body.usage?.cost || 0);
@@ -229,6 +235,42 @@ export class DeepSeek {
     if (!m || (!m.tool_calls?.length && !String(m.content || "").trim()))
       throw Error("ردّ فارغ.");
     return m;
+  }
+}
+// The phone's own line. Six minds sending at once choke a slow one, so few send
+// at a time, and how long an answer takes to begin is remembered.
+export class Line {
+  lag = 0;
+  #busy = 0;
+  #queue = [];
+  async enter(signal) {
+    if (this.#busy >= 3)
+      await new Promise((ok, no) => {
+        const one = () => (signal?.removeEventListener("abort", quit), ok()),
+          quit = () => {
+            this.#queue = this.#queue.filter((q) => q !== one);
+            no(new DOMException("", "AbortError"));
+          };
+        this.#queue.push(one);
+        signal?.addEventListener("abort", quit);
+      });
+    else this.#busy++;
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      const next = this.#queue.shift();
+      if (next) next();
+      else this.#busy--;
+    };
+  }
+  learn(s) {
+    this.lag = this.lag ? this.lag * 0.7 + s * 0.3 : s;
+  }
+  // How long to wait before asking somebody else as well: asking twice over a
+  // slow line only makes it slower.
+  patience(s) {
+    return Math.min(25, Math.max(s, 2.5 * this.lag));
   }
 }
 // Who thinks with what. Two think for free, the rest with DeepSeek. Nobody waits
@@ -256,11 +298,14 @@ export class Crew {
       now: {},
       slow: {},
       times: {},
+      line: new Line(),
     });
   }
   // Seconds between thoughts: what is free is also counted.
   pace(tier) {
-    return tier === "free" ? 14 : 5;
+    return (
+      (tier === "free" ? 14 : 5) + Math.min(8, Math.max(0, this.line.lag - 3))
+    );
   }
   mind(id) {
     return (this.minds[id] ||= new DeepSeek({
@@ -304,9 +349,20 @@ export class Crew {
           .next({
             ...ask,
             signal: run.stop.signal,
+            line: this.line,
+            onStart: () => {
+              run.t = Date.now();
+              clearTimeout(timer);
+              if (!over && !leader)
+                timer = setTimeout(
+                  more,
+                  this.line.patience(/free$/.test(model) ? 5 : 8) * 1000,
+                );
+            },
             onFirst: () => {
               if (over || leader) return;
               leader = run;
+              this.line.learn((Date.now() - run.t) / 1000);
               clearTimeout(timer);
               for (const r of runs)
                 if (r !== run) {
@@ -343,6 +399,14 @@ export class Crew {
               open--;
               if (over) return;
               if (leader === run) leader = null;
+              // No answer with a number means it never got there: the line is
+              // down, which is no model's fault, and the others are no nearer.
+              if (e.name === "TypeError") {
+                e.offline = true;
+                run.fault = e;
+                if (!open) end(no, e);
+                return;
+              }
               if (e.name !== "AbortError") {
                 (this.faults ||= {})[model] = e.message;
                 if (e.status === 401) return end(no, e);
@@ -361,11 +425,17 @@ export class Crew {
                 run.fault = e;
               }
               if (i < row.length && !leader) more();
-              else if (!open)
-                end(no, runs.findLast((r) => r.fault)?.fault || e);
+              else if (!open) {
+                const f = runs.findLast((r) => r.fault)?.fault || e;
+                // All of them silent at once: that is the line too.
+                if (runs.every((r) => r.fault?.name === "TimeoutError")) {
+                  f.offline = true;
+                  for (const r of runs) delete this.rest[r.model];
+                }
+                end(no, f);
+              }
             },
           );
-        timer = setTimeout(more, /free$/.test(model) ? 5000 : 8000);
       };
       more();
     });

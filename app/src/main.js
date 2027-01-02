@@ -953,8 +953,17 @@ const EVENTS = [
     },
   ],
 ];
+let cut = 0,
+  hush = 0;
 function day(dt) {
   if (place.frozen || state.over) return;
+  // Time nobody could use is not taken from them.
+  const alive = minds.filter((m) => m.person.alive);
+  hush =
+    alive.length && alive.every((m) => m.state === "thinking" && !m.acting)
+      ? hush + dt
+      : 0;
+  if (cut || hush > 3) return;
   const a = minutes(place);
   place.day = (place.day || 0) + dt;
   const b = minutes(place);
@@ -1118,8 +1127,27 @@ const host = {
       hint(`${p.ar} ${p.sex === "f" ? "تجيبك" : "يجيبك"}: ${text}`);
     drawVoices();
   },
+  reached() {
+    if (!cut) return;
+    cut = 0;
+    hint("عاد الإنترنت.");
+  },
   // Each mind counts its own failures: one bad line must not slow the rest.
   async trouble(e, mind) {
+    if (e.offline) {
+      // Nobody gives up because of the line: the day stands still until it is back.
+      cut ||= performance.now();
+      hint("انقطع الإنترنت. الساعة متوقفة، ونكمل حالما يعود.", true);
+      return new Promise((ok) => {
+        const go = () => {
+          clearTimeout(t);
+          removeEventListener("online", go);
+          ok();
+        };
+        const t = setTimeout(go, 2000 + Math.random() * 2000);
+        addEventListener("online", go);
+      });
+    }
     mind.failures = (mind.failures || 0) + 1;
     if (e.status === 401) return halt("المفتاح غير مقبول. " + e.message);
     if (e.status === 402) return halt("لا رصيد كافياً في OpenRouter.");
