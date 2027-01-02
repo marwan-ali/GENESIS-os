@@ -1391,7 +1391,8 @@ const KEY = "genesis.key",
       } catch {}
     },
   };
-let old = null;
+let old = null,
+  cheap; // stands in when the free ones run dry
 function door() {
   const k = store.get(KEY);
   $("kept").hidden = !k;
@@ -1407,7 +1408,7 @@ const launch = (day) => {
   store.set(KEY, k);
   store.set("genesis.model", $("model").value);
   store.set("genesis.free", $("free").value);
-  store.set("genesis.light", $("light").value);
+  store.set("genesis.boss", $("boss").value);
   store.set("genesis.budget", $("budget").value);
   wide();
   awake();
@@ -1422,7 +1423,8 @@ const launch = (day) => {
       ...[...$("free").options].map((o) => o.value).slice(0, 2),
       ROUTER.id,
     ],
-    light: $("light").value,
+    light: cheap,
+    boss: $("boss").value,
     onSwitch(id, model, before) {
       const o = place.people.get(id);
       if (/free$/.test(before || "") && !/free$/.test(model))
@@ -1528,7 +1530,7 @@ if (new URLSearchParams(location.search).has("test"))
 (async () => {
   $("model").append(new Option("DeepSeek", FALLBACK));
   $("free").append(new Option(ROUTER.name, ROUTER.id));
-  $("light").append(new Option("DeepSeek", FALLBACK));
+  $("boss").append(new Option("DeepSeek", FALLBACK));
   const fill = (id, list) => {
     if (!list.length) return;
     $(id).replaceChildren(
@@ -1547,7 +1549,8 @@ if (new URLSearchParams(location.search).has("test"))
     .then((l) => {
       fill("model", l.main);
       fill("free", l.free);
-      fill("light", l.light);
+      fill("boss", [...l.main, ...l.light]);
+      cheap = l.light[0]?.id;
     })
     .catch(() => {});
   if (store.get("genesis.budget"))

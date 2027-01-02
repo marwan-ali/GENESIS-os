@@ -112,7 +112,7 @@ const by = (who) =>
 for (const w of ["Zayd", "Salma", "Layla"])
   assert.equal(by(w), "deepseek/deepseek-v4-flash");
 for (const w of ["Yusuf", "Karim"]) assert.equal(by(w), "qwen/big:free");
-assert.equal(by("Abu Nabil"), "mistral/tiny");
+assert.equal(by("Abu Nabil"), "deepseek/deepseek-v4-flash");
 dry = true;
 // a messenger, and only he hears
 await p.click('#people button:has-text("يوسف")');

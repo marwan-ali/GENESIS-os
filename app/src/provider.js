@@ -120,15 +120,15 @@ export class DeepSeek {
     return m;
   }
 }
-// Who thinks with what. Two think for free, the manager thinks cheaply, the rest
-// with DeepSeek. Whoever's model fails borrows the next one down the list.
+// Who thinks with what. Two think for free, the rest with DeepSeek, the manager
+// at his leisure. Whoever's model fails borrows the next one down the list.
 export class Crew {
   real = true;
-  constructor({ key, main, free, light, onCost, onSwitch }) {
+  constructor({ key, main, free, light, boss, onCost, onSwitch }) {
     this.rows = {
       main: [main],
       free: [...free, light, main],
-      light: [light, main],
+      boss: [boss, main],
     };
     for (const k in this.rows)
       this.rows[k] = [...new Set(this.rows[k].filter(Boolean))];
@@ -143,7 +143,7 @@ export class Crew {
   }
   // Seconds between thoughts: what is free is also counted.
   pace(tier) {
-    return { free: 25, light: 14 }[tier] || 7;
+    return { free: 25, boss: 14 }[tier] || 7;
   }
   async next(ask) {
     const { id, tier = "main" } = ask.mind.person,
