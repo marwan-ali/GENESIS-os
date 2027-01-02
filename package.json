@@ -1,16 +1,17 @@
 {
-  "name": "genesis",
-  "version": "2.0.0",
+  "name": "lubb",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Residents wake up in a room. Nobody tells them why.",
+  "description": "Five employees, a manager, a pistol by the cake, and a voice.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/words.js && vite build && node tests/browser.js"
+    "test": "vite build && node tests/acts.js && node tests/browser.js"
   },
   "devDependencies": {
-    "cannon-es": "^0.20.0",
+    "@fontsource/noto-kufi-arabic": "^6.0.1",
+    "@fontsource/noto-sans-arabic": "^6.0.1",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "three": "^0.170.0",

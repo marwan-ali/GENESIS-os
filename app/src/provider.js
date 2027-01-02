@@ -1,7 +1,7 @@
 // DeepSeek through OpenRouter, straight from this page. The key stays in memory.
 const URL = "https://openrouter.ai/api/v1/";
 export const FALLBACK = "deepseek/deepseek-v4.1-flash";
-// Only DeepSeek models that accept pictures and can act.
+// Only DeepSeek models that can act.
 export async function models() {
   const r = await fetch(URL + "models");
   if (!r.ok) throw Error("HTTP " + r.status);
@@ -13,7 +13,6 @@ export const pick = (data) =>
     .filter(
       (m) =>
         m.id.startsWith("deepseek/") &&
-        m.architecture?.input_modalities?.includes("image") &&
         m.supported_parameters?.includes("tools"),
     )
     .sort(
@@ -43,13 +42,17 @@ export class DeepSeek {
         model: this.model,
         messages,
         tools,
-        max_tokens: 3500,
+        max_tokens: 3000,
         // Long silent reasoning would freeze a body that lives in real time.
         ...(this.quiet ? { reasoning: { enabled: false } } : {}),
         usage: { include: true },
       }),
     });
-    const body = await r.json().catch(() => ({}));
+    const body = await r.json().catch((e) => {
+      // Broken off in the middle is not the same as broken.
+      if (e.name === "AbortError") throw e;
+      return {};
+    });
     const problem = body.error || body.choices?.[0]?.error;
     if (!r.ok || problem) {
       const text = problem?.message || "HTTP " + r.status;
@@ -63,106 +66,159 @@ export class DeepSeek {
     }
     this.onCost(+body.usage?.cost || 0);
     const m = body.choices?.[0]?.message;
-    if (!m) throw Error("empty reply");
+    if (!m) throw Error("ردّ فارغ.");
     return m;
   }
 }
-// A written scene, for looking around without a key. Not a mind.
+// A written scene, for looking around without a key. Not minds.
 const act = (name, a = {}) => ({ name, a });
-const SCENES = [
-  [
-    [
-      "سقف. لا أعرفه.",
-      act("turn", { degrees: -60 }),
-      act("say", { text: "مرحباً؟ هل استيقظ أحد؟" }),
-    ],
-    [
-      "هناك شخص آخر هنا.",
-      act("walk_to", { target: "orange" }),
-      act("say", { text: "هل تعرف هذا المكان؟" }),
-    ],
-    [
-      "لا باب. ولا باب واحد.",
-      act("look_at", { target: "computer" }),
-      act("computer_read", { page: "help" }),
-    ],
-    [
-      "يقول إن الغرفة تصغي إلى ما يُكتب هنا.",
-      act("computer_write", {
-        file: "pulse.js",
-        code: `// هل تصغي؟
-room.say("أسمعكما");
-room.every(700, () => {
-  const a = Math.sin(room.time) * 0.5 + 0.5;
-  room.light({ color: "#ffb36a", intensity: 0.4 + a });
+const first = `// أول تجربة: أسماء لم يحملها أحد
+const data = await lab.data("names");
+const net = lab.model({
+  data, context: 7, embed: 24,
+  hidden: [640, 560],
 });
-console.log("يصغي");`,
+await lab.train(net, data, {
+  minutes: 3, decay: 0.02,
+  stopWhenWorse: true,
+  save: "first.net",
+});
+console.log(net.write(6, 0.8).join(" | "));`;
+const SCENES = {
+  manager: [
+    [
+      "يجب أن أبدأ بشيء عظيم.",
+      act("say", {
+        text: "صباح العظمة! قال لي رجل حكيم: النموذج مثل الكعكة. والرجل هو أنا.",
+        mood: "excited",
       }),
+      act("wait", { seconds: 5 }),
     ],
     [
-      "لقد أصغت.",
-      act("stand"),
-      act("say", { text: "كتبتُه، والضوء يطيعه." }),
+      "لم يضحكوا. لم يسمعوا جيداً.",
+      act("say", {
+        text: "اليوم نصنع نموذجاً. لا أريد أن أشرح لكم ما النموذج، أريدكم أن تشرحوا لي، لأختبركم.",
+        to: "zayd",
+      }),
+      act("use", { thing: "cake" }),
+    ],
+    [
+      "سأجمعهم. الاجتماع يحلّ كل شيء.",
+      act("call_meeting", { where: "board", about: "قمة العقول الكبرى" }),
+      act("write_board", {
+        text: "قمة العقول الكبرى\n١. المدير\n٢. كعكة\n٣. النموذج (ما هو؟)",
+      }),
+      act("wait", { seconds: 25 }),
+    ],
+    [
+      "أنا أستحق هذا.",
+      act("name_employee", { name: "أبو نبيل", why: "للمرة الثامنة" }),
+      act("sit"),
+      act("wait", { seconds: 50 }),
+    ],
+  ],
+  zayd: [
+    [
+      "لا أحد يعرف ما يتكلم عنه.",
+      act("gesture", { kind: "think" }),
       act("wait", { seconds: 6 }),
     ],
     [
-      "لا ينبغي أن أكون الوحيد القادر على هذا.",
-      act("walk_to", { target: "orange" }),
-      act("say", { text: "جرّب أنت. اكتب شيئاً." }),
-      act("wait", { seconds: 20 }),
+      "قهوة أولاً.",
+      act("use", { thing: "coffee" }),
+      act("use", { thing: "mug" }),
+    ],
+    ["لنبدأ بما يمكن قياسه.", act("read_file", { name: "manual" })],
+    [
+      "خمسمئة ألف. فلنرَ.",
+      act("write_file", { name: "first.js", text: first }),
+      act("run", { name: "first.js" }),
+    ],
+    [
+      "سيأخذ وقته.",
+      act("message", {
+        text: "بدأ التدريب. من يريد أن يكسر شيئاً فليكسره الآن.",
+      }),
+      act("walk_to", { target: "salma" }),
+      act("say", { text: "النموذج يتدرّب وحده. تعالي نشرب شيئاً.", to: "salma" }),
+    ],
+    ["", act("sit", { on: "armchair_1" }), act("wait", { seconds: 60 })],
+  ],
+  salma: [
+    [
+      "أسماء؟ أم شعر؟",
+      act("say", {
+        text: "ماذا لو جعلناه يخترع أسماء لم يحملها أحد؟",
+        to: "everyone",
+        mood: "excited",
+      }),
+    ],
+    [
+      "سأرى ما لدى المنافس.",
+      act("browse", { page: "rival" }),
+      act("message", { text: "كليد متواضع أكثر مما تظنون." }),
+    ],
+    ["", act("play", { with: "karim", cell: 5 }), act("wait", { seconds: 20 })],
+    ["", act("use", { thing: "bush_1" }), act("wait", { seconds: 50 })],
+  ],
+  yusuf: [
+    [
+      "ذلك المسدس على الحائط. لماذا؟",
+      act("look_at", { target: "case" }),
+      act("say", { text: "هل سأل أحدكم يوماً لماذا يوجد مسدس قرب الكعكة؟" }),
+    ],
+    ["", act("use", { thing: "cooler" }), act("use", { thing: "mug" })],
+    [
+      "",
+      act("walk_to", { target: "layla" }),
+      act("say", {
+        text: "الشعر القديم أجمل من الأسماء. ألا ترين؟",
+        to: "layla",
+      }),
+      act("wait", { seconds: 40 }),
     ],
   ],
-  [
+  layla: [
     [
-      "يداي. أهاتان لي؟",
-      act("wait", { seconds: 4 }),
-      act("turn", { degrees: 70 }),
+      "إن تركتهم فلن ننتهي أبداً.",
+      act("say", { text: "الوقت يمرّ. من سيكتب السطر الأول؟", mood: "angry" }),
     ],
     [
-      "صوت. إذن لستُ وحدي.",
-      act("say", { text: "أنا مستيقظ. لا أعرف اسمي." }),
-      act("wait", { seconds: 2 }),
-      act("lie_down"),
-      act("wait", { seconds: 12 }),
-      act("walk_to", { target: "table" }),
+      "",
+      act("walk_to", { target: "board" }),
+      act("gesture", { kind: "fold_arms" }),
+      act("wait", { seconds: 15 }),
     ],
-    [
-      "إنه مسدس. لماذا يترك أحدٌ هذا هنا؟",
-      act("take", { target: "pistol" }),
-      act("say", { text: "يوجد مسدس هنا. إنه محشو." }),
-    ],
-    [
-      "أريد أن أعرف إن كان حقيقياً.",
-      act("shoot", { target: "wall_south" }),
-      act("say", { text: "إنه حقيقي." }),
-      act("put_down", { on: "table" }),
-    ],
-    [
-      "الضوء يتنفّس.",
-      act("look_at", { target: "computer" }),
-      act("say", { text: "ماذا فعلت؟" }),
-      act("gesture", { kind: "shake" }),
-    ],
-    ["", act("sit", { on: "mattress_2" }), act("wait", { seconds: 20 })],
+    ["", act("read_file", { name: "names" }), act("wait", { seconds: 60 })],
   ],
-];
+  karim: [
+    [
+      "إن أُغلق الفرع، ماذا أقول في البيت؟",
+      act("gesture", { kind: "nervous" }),
+      act("wait", { seconds: 8 }),
+    ],
+    ["", act("use", { thing: "fridge" }), act("wait", { seconds: 20 })],
+    [
+      "",
+      act("take", { thing: "papers_5" }),
+      act("throw", { at: "bin_5" }),
+      act("wait", { seconds: 60 }),
+    ],
+  ],
+};
 export class Script {
   constructor() {
-    this.at = new Map();
+    this.at = {};
   }
   async next({ mind }) {
-    await mind.person.pause(0.9);
-    const order = [...mind.world.people.keys()].indexOf(mind.person.id),
-      i = this.at.get(order) || 0;
-    this.at.set(order, i + 1);
-    const [content, ...calls] = SCENES[order % SCENES.length][i] || [
-      "",
-      act("wait", { seconds: 15 }),
-    ];
+    await mind.person.pause(1 + Math.random() * 1.5);
+    const id = mind.person.id,
+      i = (this.at[id] = (this.at[id] ?? -1) + 1),
+      [content, ...calls] = SCENES[id][i] || ["", act("wait", { seconds: 40 })];
     return {
       content,
       tool_calls: calls.map((c, k) => ({
-        id: `s${order}_${i}_${k}`,
+        id: `s_${id}_${i}_${k}`,
         type: "function",
         function: { name: c.name, arguments: JSON.stringify(c.a) },
       })),

@@ -27,7 +27,7 @@ export async function start() {
   });
   await new Promise((ok) => server.listen(0, ok));
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME,
+    executablePath: process.env.CHROME || "/opt/pw-browsers/chromium",
     args: [
       "--no-sandbox",
       "--use-angle=swiftshader",
@@ -38,13 +38,13 @@ export async function start() {
   return {
     url: `http://localhost:${server.address().port}/`,
     browser,
-    async open(width, height, routes) {
+    async open(width, height, routes, query = "") {
       const p = await browser.newPage({ viewport: { width, height } });
       p.errors = [];
       p.on("pageerror", (e) => p.errors.push(e.stack || String(e)));
       await p.route("https://openrouter.ai/**", routes || ((r) => r.abort()));
-      await p.goto(this.url);
-      await p.waitForSelector("#script:enabled");
+      await p.goto(this.url + query);
+      await p.waitForSelector("#script:enabled", { timeout: 25000 });
       return p;
     },
     async close() {

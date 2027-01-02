@@ -73,3 +73,11 @@ export function voice(text, pitch) {
   u.pitch = pitch;
   s.speak(u);
 }
+export const thunder = () => {
+  for (const [hz, s] of [
+    [46, 2.6],
+    [61, 2],
+    [38, 3.2],
+  ])
+    tone(hz, s, 0.22, "sawtooth");
+};

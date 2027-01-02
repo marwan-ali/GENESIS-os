@@ -1,127 +1,125 @@
-// The whole room as plain data, and back.
-import { NOTE, NOTE_TEXT } from "./computer.js";
-import { Resident } from "./resident.js";
-import { pistol } from "./room.js";
-const VERSION = 1;
-export function pack({
-  world,
-  lights,
-  computer,
-  programs,
-  minds,
-  story,
-  used,
-}) {
+// The whole day as plain data, kept in this browser. Weights are large, so
+// they live in the browser's database, not in its small notebook.
+const open = () =>
+  new Promise((ok, no) => {
+    const r = indexedDB.open("lubb", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("day");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+const go = async (mode, f) => {
+  const db = await open();
+  return new Promise((ok, no) => {
+    const t = db.transaction("day", mode),
+      r = f(t.objectStore("day"));
+    t.oncomplete = () => (db.close(), ok(r.result));
+    t.onerror = t.onabort = () => (db.close(), no(t.error));
+  });
+};
+export const keep = (day) => go("readwrite", (s) => s.put(day, "now"));
+export const kept = () => go("readonly", (s) => s.get("now")).catch(() => null);
+export const forget = () => go("readwrite", (s) => s.delete("now"));
+const THING = [
+  "at",
+  "turn",
+  "broken",
+  "hidden",
+  "gone",
+  "on",
+  "inside",
+  "left",
+  "stock",
+  "fill",
+  "name",
+  "bullets",
+];
+export function pack({ place, network, screens, minds, story, used, state }) {
   return {
-    v: VERSION,
-    time: world.time,
-    gravity: world.gravity,
-    undying: !!world.undying,
-    light: { ...lights.state },
+    v: 3,
+    time: place.time,
+    day: place.day,
+    frozen: !!place.frozen,
+    light: place.light,
+    board: place.boardText,
+    award: [place.awardName, place.awardWhy],
     used,
-    story: story.slice(-4000),
-    things: [...world.things.values()].map((t) => ({
+    state: { ...state },
+    story: story.slice(-6000),
+    things: [...place.things.values()].map((t) => ({
       id: t.id,
-      name: t.name,
-      shape: t.shape,
-      size: t.size,
-      position: t.position,
-      rotation: t.rotation,
-      color: t.color,
-      glow: t.glow,
-      mass: t.mass,
-      solid: t.solid,
-      holdable: t.holdable,
-      bullets: t.bullets,
-      broken: t.broken,
-      text: t.text,
-      built: t.built,
+      ...Object.fromEntries(THING.map((k) => [k, t[k]])),
     })),
-    people: [...world.people.values()].map((p) => ({
+    people: [...place.people.values()].map((p) => ({
       id: p.id,
-      skinName: p.skinName,
-      color: p.color,
-      position: p.pos.toArray(),
+      pos: p.pos.toArray(),
       yaw: p.yaw,
-      scale: p.scale,
       health: p.health,
-      posture: p.posture,
-      seat: p.seat,
+      alive: p.alive,
+      seat: p.seat?.id,
       holding: p.holding?.id,
       died: p.died,
+      shot: p.shot,
     })),
     minds: minds.map((m) => m.save()),
-    computer: {
-      files: computer.files,
-      by: computer.by,
-      front: computer.front,
-      windows: [...computer.windows.values()].map(({ id, app, file }) => ({
-        id,
-        app,
-        file: file in computer.files ? file : null,
-      })),
-      unread: computer.unread,
-      left: computer.left,
-      chat: computer.chat,
-      opens: computer.opens,
-      forge: computer.forge,
-      forged: computer.forged,
-      free: computer.free,
-      score: computer.score,
-    },
-    running: programs.running.map((p) => ({
-      file: p.file,
-      code: p.code,
-      by: p.by,
+    files: [...network.files],
+    models: [...network.models],
+    chat: network.chat,
+    mail: network.mail,
+    game: network.game,
+    runs: network.runs.map(({ settled, pong, ...r }) => ({
+      ...r,
+      status: r.status === "running" ? "cut off" : r.status,
+    })),
+    screens: screens.map(({ open, user, file, text, run }) => ({
+      open,
+      user,
+      file,
+      text,
+      run: run?.id,
     })),
   };
 }
-export function readable(text) {
-  try {
-    const s = JSON.parse(text);
-    return s?.v === VERSION && s.people.length ? s : null;
-  } catch {
-    return null;
+export function unpack(d, { place, network, screens }) {
+  Object.assign(place, { time: d.time, day: d.day, frozen: d.frozen });
+  place.setLight(d.light.level, d.light.color);
+  for (const s of d.things) {
+    const t = place.things.get(s.id);
+    if (!t) continue;
+    const { broken, ...rest } = s;
+    Object.assign(t, rest);
+    if (broken) place.shatter(t);
+    place.pose(t);
   }
-}
-export function unpack(s, { world, lights, computer, programs, gltf }) {
-  world.time = s.time;
-  world.setGravity(s.gravity);
-  world.undying = s.undying;
-  Object.assign(lights.state, s.light);
-  const kept = new Map(s.things.map((t) => [t.id, t]));
-  for (const t of [...world.things.values()])
-    if (!kept.has(t.id)) world.drop(t);
-  const second = kept.get("pistol_2");
-  if (second)
-    pistol(world, second.id, second.name, second.position, second.bullets);
-  for (const t of kept.values()) {
-    const { built, ...state } = t,
-      old = world.things.get(t.id);
-    if (built && !old) continue;
-    const thing = old || world.add(state);
-    const repaint = thing.color !== state.color || state.glow > 0;
-    Object.assign(thing, state);
-    world.embody(thing);
-    world.pose(thing);
-    if (repaint) world.paint(thing);
+  place.falling = [];
+  place.grid();
+  for (const s of d.people) {
+    const p = place.people.get(s.id);
+    p.health = s.health;
+    p.pos.fromArray(s.pos);
+    p.yaw = s.yaw;
+    p.shot = s.shot;
+    if (!s.alive) {
+      p.alive = false;
+      p.died = s.died;
+      p.lie();
+    } else if (s.seat) p.plant(place.things.get(s.seat));
+    const t = place.things.get(s.holding);
+    if (t) p.grip(t);
   }
-  const { windows = [], app: _a, file: _f, ...rest } = s.computer;
-  Object.assign(computer, { front: [] }, rest, { dirty: true });
-  for (const v of windows)
-    Object.assign(computer.window(v.id), v.file || v.app !== "editor" ? v : {});
-  // A room from before the clock: the file says something new to read.
-  if (computer.files[NOTE] !== NOTE_TEXT) computer.renew();
-  for (const d of s.people) {
-    const p = new Resident(world, gltf, d);
-    p.skinName = d.skinName;
-    p.restore(d);
-    const t = world.things.get(d.holding);
-    if (t) {
-      world.hold(t, p);
-      p.holding = t;
-    }
-  }
-  for (const p of s.running)
-    programs.start(p.file, p.code, p.by).catch(() => {});
+  network.files = new Map(d.files);
+  network.models = new Map(d.models);
+  Object.assign(network, {
+    chat: d.chat,
+    mail: d.mail,
+    game: d.game,
+    runs: d.runs,
+  });
+  network.seq = Math.max(0, ...d.runs.map((r) => +r.id.split("_")[1]));
+  d.screens.forEach((s, i) =>
+    Object.assign(screens[i], s, {
+      run: d.runs.find((r) => r.id === s.run),
+      typed: s.text?.length || 0,
+      dirty: true,
+    }),
+  );
 }

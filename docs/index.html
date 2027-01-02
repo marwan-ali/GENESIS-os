@@ -6,80 +6,85 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#0e0f10" />
+    <meta name="theme-color" content="#16211b" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta
       name="description"
-      content="يستيقظون في غرفة، ولا يخبرهم أحد لماذا."
+      content="خمسة موظفين ومدير، ومسدس قرب الكعكة. وأنت فوقهم."
     />
-    <title>Genesis</title>
-    <script type="module" crossorigin src="./assets/index-_Q0nv5Qn.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D4TpvGyb.css">
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.png" />
+    <title>لُبّ</title>
+    <script type="module" crossorigin src="./assets/index-BlpyuNWu.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DRArSDxn.css">
   </head>
   <body>
     <canvas id="view"></canvas>
     <div id="tags"></div>
     <main id="ui" hidden>
       <div id="top">
-        <span id="clock">0:00</span>
+        <b id="clock">9:00</b>
         <span id="cost" hidden></span>
         <span class="gap"></span>
-        <button id="story" aria-pressed="false">القصة</button>
-        <button id="screen">الحاسوب</button>
+        <button id="logopen">السجل</button>
+        <button id="screens">الشاشات</button>
+        <button id="powers" aria-expanded="false">قواي</button>
+        <button id="mute">الصوت: يعمل</button>
         <button id="pause">إيقاف</button>
+        <button id="full" aria-label="ملء الشاشة" hidden>ملء الشاشة</button>
       </div>
-      <button id="pip" aria-label="انظر إلى الشاشة" hidden></button>
+      <nav id="people" aria-label="الموظفون"></nav>
+      <nav id="views" aria-label="زاوية النظر"></nav>
       <p id="notice" role="alert" hidden></p>
-      <section id="bottom">
-        <div id="mind" hidden></div>
-        <div id="tools" hidden>
-          <button id="mute" aria-pressed="false">الصوت يعمل</button
-          ><button id="save">حفظ القصة</button>
-        </div>
-        <ol id="feed" hidden></ol>
-        <button id="asked" hidden></button>
-        <div id="caption" aria-live="polite"></div>
-        <nav id="views" aria-label="زاوية النظر"></nav>
-      </section>
+      <div id="caption" aria-live="polite"></div>
+      <section id="card" hidden></section>
+      <section id="god" hidden></section>
     </main>
-    <section id="desk" aria-label="شاشة الحاسوب" hidden>
+    <section id="desk" class="page" aria-label="شاشات الحواسيب" hidden>
       <header>
-        <strong>الحاسوب</strong>
-        <span id="deskwho"></span>
-        <b id="deskclock"></b>
-        <button id="deskclose">إغلاق</button>
+        <nav id="desktabs"></nav>
+        <button data-close>إغلاق</button>
       </header>
-      <nav id="deskfiles" aria-label="الملفات"></nav>
-      <div id="deskpanes"></div>
+      <div id="deskbody"></div>
     </section>
-    <form id="talk" hidden>
+    <section id="log" class="page" aria-label="السجل" hidden>
       <header>
-        <strong>من يسمع؟</strong>
-        <button id="talkclose" type="button">إغلاق</button>
+        <nav id="logtabs"></nav>
+        <button id="savehtml">نزّل صفحة</button>
+        <button id="savetext">نزّل نصاً</button>
+        <button data-close>إغلاق</button>
       </header>
       <ol id="lines"></ol>
+    </section>
+    <form id="whisper" hidden>
+      <header>
+        <strong id="whisperto"></strong>
+        <button id="whisperclose" type="button">إغلاق</button>
+      </header>
+      <ol id="voices"></ol>
       <div>
         <input
-          id="reply"
-          aria-label="ردّك"
-          maxlength="400"
+          id="words"
+          aria-label="ما تقوله في رأسه"
+          maxlength="500"
           autocomplete="off"
           enterkeyhint="send"
         />
-        <button id="send">أرسل</button>
+        <button>قُل</button>
       </div>
     </form>
-    <div id="white"></div>
+    <section id="end" hidden></section>
     <form id="start">
-      <div>
-        <h1>Genesis</h1>
+      <div id="intro">
+        <h1>لُبّ</h1>
         <p>
-          يستيقظون في غرفة ولا يعرفون من هم. معهم حاسوب يتحكّم بالضوء والصوت،
-          ومسدس. وأنت تشاهد، وقد يسألونك.
+          خمسة موظفين ومدير لا يعرف ما يفعل. أمامهم حتى الخامسة ليصنعوا نموذجاً
+          يتفوّق على «كليد»، أو يُفصلوا جميعاً. اختر واحداً منهم، وتكلّم في رأسه.
         </p>
+      </div>
+      <div id="fields">
         <div id="kept" hidden>
-          <span
-            >المفتاح محفوظ على هذا الجهاز <bdi id="tail" dir="ltr"></bdi
-          ></span>
+          <span>المفتاح محفوظ هنا <bdi id="tail" dir="ltr"></bdi></span>
           <button id="forget" type="button">حذف</button>
         </div>
         <label id="ask"
@@ -90,24 +95,23 @@
             autocomplete="current-password"
             placeholder="sk-or-…"
         /></label>
-        <label>نموذج DeepSeek<select id="model"></select></label>
-
-        <label
-          >حدّ الإنفاق بالدولار<input
-            id="budget"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value="0.25"
-            inputmode="decimal"
-        /></label>
-
-        <button id="wake" class="main" disabled>أيقظهم</button>
-        <button id="fresh" disabled hidden>غرفة جديدة</button>
-        <button id="script" type="button" disabled>
-          شاهد مشهداً مكتوباً بلا مفتاح
-        </button>
-        <button id="last" type="button" hidden>تنزيل آخر قصة</button>
+        <div class="two">
+          <label>النموذج<select id="model"></select></label>
+          <label
+            >حدّ الإنفاق بالدولار<input
+              id="budget"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value="0.50"
+              inputmode="decimal"
+          /></label>
+        </div>
+        <button id="wake" class="main" disabled>ابدأ اليوم</button>
+        <div class="two">
+          <button id="fresh" type="button" hidden>يوم جديد</button>
+          <button id="script" type="button" disabled>مشهد بلا مفتاح</button>
+        </div>
         <small
           >يُحفظ المفتاح في هذا المتصفح فقط، ولا يُرسل إلا إلى OpenRouter.</small
         >

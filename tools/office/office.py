@@ -18,6 +18,11 @@ COLORS = dict(carpet='#3f7a4c', wall='#e6e9e3', trim='#bfc5bf', door='#dde0da', 
     screen='#5e8f6b', shell='#7c99a0', shelldark='#4d646b', black='#1d2222', vinyl='#c7cec5', cabinet='#7fa08a', counter='#eef0ea',
     steel='#a9afad', floor='#d9dcd7', white='#f0f1ec', wood='#8a5f3c', keys='#d9dacf', red='#a63a2e', paper='#f4f2ea', darkgreen='#2f4a3b', glass='#dfe9e6', amber='#c98d3c')
 mats = {}
+NOW = [None]; ITEMS = {}         # what the thing being built belongs to: a thing can be hidden, moved or broken on its own
+class item:
+    def __init__(self, id, ar, at=(0, 0, 0), **more): self.id = id; ITEMS[id] = dict(id=id, ar=ar, at=at, **more)
+    def __enter__(self): NOW.append(self.id)
+    def __exit__(self, *_): NOW.pop()
 def mat(name):
     if name in mats: return mats[name]
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
@@ -39,7 +44,7 @@ class Place:
         if bevel: bmesh.ops.bevel(b, geom=[e for e in b.edges if e.is_manifold and e.calc_face_angle(0) > .6], offset=bevel, segments=2, affect='EDGES', profile=.6)
         b.to_mesh(me); b.free()
         if smooth or bevel: me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.set_sharp_from_angle(angle=.7)
-        o = bpy.data.objects.new(name, me); o.matrix_world = self.M; bpy.context.scene.collection.objects.link(o); self.made.append(o); return o
+        o = bpy.data.objects.new(name, me); o['item'] = NOW[-1] or ''; o.matrix_world = self.M; bpy.context.scene.collection.objects.link(o); self.made.append(o); return o
     def box(self, x, y, z, w, d, h, m, bevel=.006, name='box'):
         """x, y centre, z the underside."""
         V = [(x + a * w / 2, y + b * d / 2, z + c * h) for c in (0, 1) for b in (-1, 1) for a in (-1, 1)]
@@ -58,7 +63,7 @@ class Place:
         V = [a.lerp(b, i / nu).lerp(d.lerp(c, i / nu), j / nv) for j in range(nv + 1) for i in range(nu + 1)]
         return self.mesh(name, V, [(j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i) for j in range(nv) for i in range(nu)], m)
 solids = []                      # x0 x1 y0 y1, for walking
-def solid(x0, x1, y0, y1, h=1.0, name=''): solids.append(dict(name=name, box=[round(v, 3) for v in (x0, x1, y0, y1)], h=h))
+def solid(x0, x1, y0, y1, h=1.0, name=''): solids.append(dict(item=NOW[-1], name=name, box=[round(v, 3) for v in (x0, x1, y0, y1)], h=h))
 def wall(p, x0, y0, x1, y1, holes=(), top=H, m='wall'):
     """Seen from the left of the way from 0 to 1 is outside; the inside is on the right hand turned round: a b run left to right as seen."""
     L = math.hypot(x1 - x0, y1 - y0); u = Vector(((x1 - x0) / L, (y1 - y0) / L, 0)); o = Vector((x0, y0, 0)); z = Vector((0, 0, 1)); n = u.cross(z)
@@ -118,12 +123,19 @@ def desk(p, i):
     q = p.at(0, 0, 0, a)                                 # the divider on its right
     q.box(0, -(R + .28) / 2 - .05, .735, .035, R * 1.16 - .28, .40, 'screen', .012); q.box(0, -(R + .28) / 2 - .05, 1.13, .045, R * 1.16 - .27, .018, 'edge', .004)
     q.box(0, -1.9, 0, .05, .05, .72, 'steel', .006); q.box(0, -1.1, .655, .06, 1.6, .045, 'steel', .006)
-    c = p.at(0, -.86, .735); computer(c, i)
-    c.box(-.62, -.18, 0, .23, .31, .012 + .012 * (i % 3), 'paper', .001); c.turned([(.036, 0), (.04, .1), (.036, .1), (.034, .01)], 'darkgreen', 18, .56, -.06)
+    c = p.at(0, -.86, .735); w = lambda x, y, z=.0: (c.M @ Vector((x, y, z))).to_tuple()
+    with item(f'computer_{i + 1}', f'الحاسوب {i + 1}', w(0, 0), kind='computer'): computer(c, i)
+    with item(f'papers_{i + 1}', 'رزمة أوراق', w(-.62, -.18), kind='paper', hold=1): c.box(-.62, -.18, 0, .23, .31, .012 + .012 * (i % 3), 'paper', .001)
+    with item(f'pencils_{i + 1}', 'كوب أقلام', w(.56, -.06), hold=1): pencils(c)
+def pencils(c):
+    c.turned([(.036, 0), (.04, .1), (.036, .1), (.034, .01)], 'darkgreen', 18, .56, -.06)
     for k in range(3): v = c.at(.56 + .012 * (k - 1), -.06, .01, k * 2.1); o = v.box(0, .012, 0, .007, .007, .15, ('amber', 'black', 'red')[k], 0)
 def island(p):
-    c = p.at(*DESKS); c.turned([(.34, 0), (.34, .03), (.2, .07), (.2, .69), (.3, .7), (.3, .76), (.24, 1.16), (.1, 1.2)], 'edge', 30, name='pillar')
-    for i in range(5): desk(c.at(0, 0, 0, T * i / 5), i)
+    c = p.at(*DESKS)
+    with item('pillar', 'عمود المكاتب', (*DESKS, 0)): c.turned([(.34, 0), (.34, .03), (.2, .07), (.2, .69), (.3, .7), (.3, .76), (.24, 1.16), (.1, 1.2)], 'edge', 30, name='pillar')
+    for i in range(5):
+        a = T * i / 5; d = c.at(0, 0, 0, a); xy = (d.M @ Vector((0, -1.2, 0))).to_tuple()
+        with item(f'desk_{i + 1}', f'المكتب {i + 1}', xy, kind='desk'): desk(d, i)
     for k in range(-5, 6):                               # as boxes, thin rows make a good enough pentagon
         y = k * .32; half = 2.02 * math.cos(math.asin(min(1, abs(y) / 2.02))) * .92; solid(DESKS[0] - half, DESKS[0] + half, DESKS[1] + y - .16, DESKS[1] + y + .16, .75, 'island')
 def chief(p):
@@ -133,12 +145,13 @@ def chief(p):
     solid(x - .47, x + .47, y - .97, y + .97, .75, 'chief')
     return c
 def kitchen(p):
-    x0, x1, y0, y1 = SIDE; w = 3.0; k = p.at(x0 + .1 + w / 2, y1 - .31)
+    x0, x1, y0, y1 = SIDE; w = 3.0; k = p.at(x0 + .1 + w / 2, y1 - .31); NOW.append('counter'); ITEMS['counter'] = dict(id='counter', ar='منضدة المطبخ', at=(x0 + 1.6, y1 - .3, 0), kind='sink')
     k.box(0, .02, .0, w, .5, .1, 'black', .002); k.box(0, 0, .1, w, .58, .76, 'cabinet', .004); k.box(0, -.01, .86, w + .03, .62, .035, 'counter', .006); k.box(0, .285, .895, w, .02, .5, 'counter', .002)
     for i in range(5): a = -w / 2 + w / 5 * (i + .5); k.box(a, -.297, .12, w / 5 - .012, .016, .72, 'cabinet', .004); k.box(a + .2, -.315, .74, .1, .014, .012, 'steel', .003)
+    NOW.pop(); NOW.append('cupboards'); ITEMS['cupboards'] = dict(id='cupboards', ar='الخزائن المعلّقة', at=(x0 + 1.6, y1 - .2, 1.5))
     for i in range(5): a = -w / 2 + w / 5 * (i + .5); k.box(a, .12, 1.5, w / 5 - .012, .34, .6, 'cabinet', .006); k.box(a + .2, -.06, 1.53, .1, .014, .012, 'steel', .003)
-    s = k.at(.95, -.02, .895); s.box(0, 0, 0, .56, .42, .006, 'steel', .003); s.box(0, 0, .0065, .46, .32, .001, 'black', 0); s.turned([(.02, 0), (.014, .26), (.014, .27)], 'steel', 14, 0, .17); s.box(0, .08, .25, .02, .2, .02, 'steel', .006)
-    solid(x0, x0 + .1 + w, y1 - .62, y1, .9, 'counter')
+    NOW.pop(); NOW.append('counter'); s = k.at(.95, -.02, .895); s.box(0, 0, 0, .56, .42, .006, 'steel', .003); s.box(0, 0, .0065, .46, .32, .001, 'black', 0); s.turned([(.02, 0), (.014, .26), (.014, .27)], 'steel', 14, 0, .17); s.box(0, .08, .25, .02, .2, .02, 'steel', .006)
+    solid(x0, x0 + .1 + w, y1 - .62, y1, .9, 'counter'); NOW.pop()
 def case(p):
     """What nobody explains: a glass case on the wall, between the clock and the coffee."""
     x0, x1, y0, y1 = SIDE; c = p.at(x1 - .01, (y0 + y1) / 2 + .2, 1.3, math.pi / 2)
@@ -166,12 +179,21 @@ def clock(p, x, y, a):
     for i in range(12): b = T * i / 12; q = c.box(.13 * math.sin(b), .0375, .13 * math.cos(b) - .008, .006, .002, .016, 'black', 0)
     for b, l, w in ((.9, .08, .009), (-.5, .12, .006)):
         q = c.box(0, .039, -.015, w, .002, l, 'black', 0); q.matrix_world = c.M @ Matrix.Rotation(b, 4, 'Y')
+def cabinet(p, x):
+    f = p.at(x, -5.7); f.box(0, 0, .02, .46, .56, 1.3, 'shell', .005); solid(x - .23, x + .23, -6, -5.42, 1.3, 'files')
+    for k in range(4): f.box(0, .285, .05 + k * .317, .42, .014, .3, 'shell', .004); f.box(0, .3, .22 + k * .317, .13, .016, .016, 'steel', .003); f.box(0, .294, .28 + k * .317, .09, .003, .035, 'paper', 0)
 def build():
-    p = Place(); shell(p); island(p); c = chief(p); computer(c.at(.28, .0, .745, math.pi), 5); kitchen(p); gun = case(p); clock(p, 0.8, 6, math.pi)
-    b = p.at(-10, 1.6, 0, -math.pi / 2); b.box(0, .02, .75, 2.4, .03, 1.2, 'white', .004); b.box(0, .045, .73, 2.4, .07, .02, 'steel', .003)
-    for s in (-1, 1): b.box(s * 1.21, .025, .74, .02, .04, 1.22, 'steel', .003)
-    b.box(0, .025, 1.95, 2.44, .04, .02, 'steel', .003)
+    p = Place(); shell(p); island(p)
+    with item('manager_desk', 'مكتب المدير', (*CHIEF, 0), kind='desk'): c = chief(p)
+    with item('computer_6', 'حاسوب المدير', (c.M @ Vector((.28, 0, .745))).to_tuple(), kind='computer'): computer(c.at(.28, .0, .745, math.pi), 5)
+    kitchen(p)
+    with item('case', 'الصندوق الزجاجي', (SIDE[1] - .06, (SIDE[2] + SIDE[3]) / 2 + .2, 1.3), kind='case'): gun = case(p)
+    with item('clock', 'ساعة الحائط', (.8, 5.98, 1.62), kind='clock'): clock(p, 0.8, 6, math.pi)
+    with item('board', 'اللوح الأبيض', (-9.96, 1.6, .75), kind='board'):
+        b = p.at(-10, 1.6, 0, -math.pi / 2); b.box(0, .02, .75, 2.4, .03, 1.2, 'white', .004); b.box(0, .045, .73, 2.4, .07, .02, 'steel', .003)
+        for s in (-1, 1): b.box(s * 1.21, .025, .74, .02, .04, 1.22, 'steel', .003)
+        b.box(0, .025, 1.95, 2.44, .04, .02, 'steel', .003)
     for i in range(6):                                   # filing cabinets along the near wall
-        x = 3.2 + i * .47; f = p.at(x, -5.7); f.box(0, 0, .02, .46, .56, 1.3, 'shell', .005); solid(x - .23, x + .23, -6, -5.42, 1.3, 'files')
-        for k in range(4): f.box(0, .285, .05 + k * .317, .42, .014, .3, 'shell', .004); f.box(0, .3, .22 + k * .317, .13, .016, .016, 'steel', .003); f.box(0, .294, .28 + k * .317, .09, .003, .035, 'paper', 0)
+        x = 3.2 + i * .47
+        with item(f'files_{i + 1}', 'خزانة ملفات', (x, -5.7, 0), kind='files'): cabinet(p, x)
     return p, gun

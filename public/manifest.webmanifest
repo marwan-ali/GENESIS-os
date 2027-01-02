@@ -1,0 +1,19 @@
+{
+  "name": "لُبّ",
+  "short_name": "لُبّ",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#e6e9e3",
+  "theme_color": "#16211b",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -40,7 +40,7 @@ def load(name, keep=None, key=None):
         except ReferenceError: pass
     return cache[key]
 def put(p, name, x, y, z=0, a=0, k=1.0, keep=None, key=None, tip=None):
-    me, _ = load(name, keep, key); o = bpy.data.objects.new(key or name, me); o.matrix_world = p.M @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ (tip or Matrix()) @ Matrix.Scale(k, 4); bpy.context.scene.collection.objects.link(o); p.made.append(o); return o
+    me, _ = load(name, keep, key); o = bpy.data.objects.new(key or name, me); o['item'] = office.NOW[-1] or ''; o.matrix_world = p.M @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ (tip or Matrix()) @ Matrix.Scale(k, 4); bpy.context.scene.collection.objects.link(o); p.made.append(o); return o
 def picture(p, name, x, y, z, w, h, a, glow=0.0):
     """A drawing on a wall; it looks towards its own -y."""
     key = 'art_' + name
@@ -65,7 +65,7 @@ def machine(p):                                         # looks towards -y
     p.face((.24, d / 2 - .045, .56), (-.44, d / 2 - .045, .56), (-.44, d / 2 - .045, h - .14), (.24, d / 2 - .045, h - .14), 'darkgreen', 'in', 0)
     for i in range(4):
         z = .58 + i * .29; p.box(-.1, .05, z, .68, .5, .012, 'steel', .002); put(p, 'snackies', -.1, -.02, z + .013, 0 if i % 2 else PI, .46)
-    p.face((-.44, -.3, h - .145), (-.44, .3, h - .145), (.24, .3, h - .145), (.24, -.3, h - .145), 'panel', 'lamp', 0); glass(p, -.1, -d / 2 + .02, .56, .68, h - .70, 0)
+    p.face((-.44, -.3, h - .145), (-.44, .3, h - .145), (.24, .3, h - .145), (.24, -.3, h - .145), 'panel', 'lamp', 0)
 def cooler(p):
     p.box(0, 0, 0, .31, .33, .96, 'white', .02); p.box(0, -.16, .6, .24, .03, .28, 'shelldark', .008); p.box(0, -.2, .6, .2, .1, .02, 'steel', .004)
     for s, c in ((-1, 'red'), (1, 'shell')): p.box(s * .05, -.19, .79, .03, .05, .035, c, .006)
@@ -86,36 +86,59 @@ def shelves(p):                                         # looks towards -y here,
                 x += w if n % 9 else .13
 SEATS = [(T * i / 5 + .32) for i in range(5)]
 def table_at(): x0, x1, y0, y1 = SIDE; return x1 - 1.95, y0 + 1.95
+N = {}
+def thing(p, name, ar, x, y, z=0, a=0, k=1.0, keep=None, key=None, id=None, on=None, **more):
+    """A free prop that is a thing of its own. on: what it stands on, so that it falls when that is gone."""
+    base = id or key or name; N[base] = N.get(base, 0) + 1; i = base if id else f'{base}_{N[base]}'; at = (p.M @ Vector((x, y, z))).to_tuple()
+    with office.item(i, ar, at, on=on, **more): return put(p, name, x, y, z, a, k, keep, key)
 def build():
-    office.COLORS.update(water='#8fc0d6', glassy='#3a2a22'); p, gun = office.build(); x0, x1, y0, y1 = SIDE; top = .895
+    office.COLORS.update(water='#8fc0d6', glassy='#3a2a22'); p, gun = office.build(); x0, x1, y0, y1 = SIDE; top = .895; item = office.item; W = lambda q, x=0, y=0, z=0: (q.M @ Vector((x, y, z))).to_tuple()
+    office.ITEMS['case']['at'] = (x1 - .06, (y0 + y1) / 2 + .2, 1.3)
     # the side room
-    k = p.at(x0 + 1.6, y1 - .31); put(k, 'vintage_microwave', -1.1, 0, top, 0, .5); put(k, 'toaster_2slice', -.55, .05, top, .1); put(k, 'coffee_mug', .5, -.1, top, .6); put(k, 'coffee_mug', .38, .05, top, 2)
-    c = k.at(.12, .02, top); c.box(0, .08, 0, .24, .2, .36, 'black', .012); c.box(0, -.04, 0, .24, .26, .03, 'black', .008); c.box(0, -.04, .27, .24, .24, .1, 'black', .012); c.turned([(.05, .032), (.075, .07), (.07, .14), (.045, .18)], 'glassy', 24, 0, -.05); c.box(.08, -.165, .3, .02, .006, .02, 'red', 0)
-    m = p.at(x1 - .5, y1 - .42); machine(m); solid(x1 - 1, x1, y1 - .82, y1, 1.86, 'vending'); q = p.at(x1 - 1.35, y1 - .22); cooler(q); solid(x1 - 1.52, x1 - 1.18, y1 - .4, y1, 1.3, 'water')
-    put(p, 'refrigerator_top_freezer', x0 + .42, y0 + .9, 0, PI / 2); solid(x0, x0 + .8, y0 + .52, y0 + 1.28, 1.7, 'fridge'); put(p, 'pedal_bin_30l', x0 + .25, y0 + 2.1, 0, PI / 2)
-    tx, ty = table_at(); t = p.at(tx, ty); table(t); solid(tx - .6, tx + .6, ty - .6, ty + .6, .75, 'table')
-    put(t, 'carrot_cake', .05, .05, .75, 0, 1.1); put(t, 'croissant', -.28, .2, .75, 1); put(t, 'food_apple_01', .3, -.2, .75, 0, .85); put(t, 'food_apple_01', .24, -.28, .75, 2, .8)
+    k = p.at(x0 + 1.6, y1 - .31); thing(k, 'vintage_microwave', 'المايكرويف', -1.1, 0, top, 0, .5, id='microwave', on='counter', kind='microwave'); thing(k, 'toaster_2slice', 'محمّصة الخبز', -.55, .05, top, .1, id='toaster', on='counter', hold=1)
+    for x, y, a in ((.5, -.1, .6), (.38, .05, 2), (.5, .07, 1)): thing(k, 'coffee_mug', 'كوب', x, y, top, a, id=None, key='mug', on='counter', kind='mug', hold=1)
+    c = k.at(.12, .02, top)
+    with item('coffee', 'ماكينة القهوة', W(c), kind='coffee', on='counter'): c.box(0, .08, 0, .24, .2, .36, 'black', .012); c.box(0, -.04, 0, .24, .26, .03, 'black', .008); c.box(0, -.04, .27, .24, .24, .1, 'black', .012); c.turned([(.05, .032), (.075, .07), (.07, .14), (.045, .18)], 'glassy', 24, 0, -.05); c.box(.08, -.165, .3, .02, .006, .02, 'red', 0)
+    m = p.at(x1 - .5, y1 - .42)
+    with item('vending', 'آلة الوجبات', W(m), kind='vending'): machine(m); solid(x1 - 1, x1, y1 - .82, y1, 1.86, 'vending')
+    q = p.at(x1 - 1.35, y1 - .22)
+    with item('cooler', 'برّاد الماء', W(q), kind='water'): cooler(q); solid(x1 - 1.52, x1 - 1.18, y1 - .4, y1, 1.3, 'water')
+    thing(p, 'refrigerator_top_freezer', 'الثلاجة', x0 + .42, y0 + .9, 0, PI / 2, id='fridge', kind='fridge', block=(.4, .38)); thing(p, 'pedal_bin_30l', 'سلة المهملات', x0 + .25, y0 + 2.1, 0, PI / 2, id='kitchen_bin', kind='bin')
+    tx, ty = table_at(); t = p.at(tx, ty)
+    with item('table', 'طاولة الاستراحة', W(t), kind='table'): table(t); solid(tx - .6, tx + .6, ty - .6, ty + .6, .75, 'table')
+    thing(t, 'carrot_cake', 'الكعكة', .05, .05, .75, 0, 1.1, id='cake', on='table', kind='food', hold=1); thing(t, 'croissant', 'كرواسون', -.28, .2, .75, 1, id='croissant', on='table', kind='food', hold=1)
+    for x, y, a in ((.3, -.2, 0), (.24, -.28, 2)): thing(t, 'food_apple_01', 'تفاحة', x, y, .75, a, .85, key='apple', on='table', kind='food', hold=1)
     for i, a in enumerate(SEATS):
-        if i < 4: put(t, 'coffee_mug', .47 * math.cos(a + .2), .47 * math.sin(a + .2), .75, a * 3)
-        put(t, 'SchoolChair_01', 1.0 * math.cos(a), 1.0 * math.sin(a), 0, a - PI / 2)
-    put(gun, 'service_pistol', 0, -.005, -.075, 0, 1.25, lambda x, y, z: x > .3 and z < .5 and not (x > .5 and z < .16), 'pistol'); glass(gun, 0, .062, -.16, .48, .32, PI)
-    put(p, 'potted_plant_01', x1 - .4, y0 + .4, 0, .5, 1.05)
+        if i < 4: thing(t, 'coffee_mug', 'كوب', .47 * math.cos(a + .2), .47 * math.sin(a + .2), .75, a * 3, key='mug', on='table', kind='mug', hold=1)
+        thing(t, 'SchoolChair_01', 'كرسي الاستراحة', 1.0 * math.cos(a), 1.0 * math.sin(a), 0, a - PI / 2, key='seat', kind='seat', look=a + PI, hips=.02)
+    with item('pistol', 'المسدس', W(gun, 0, -.005, -.01), kind='pistol', hold=1, on='case'): put(gun, 'service_pistol', 0, -.005, -.075, 0, 1.25, lambda x, y, z: x > .3 and z < .5 and not (x > .5 and z < .16), 'pistol')
+    with item('pane', 'زجاج الصندوق', W(gun, 0, .062, -.16), kind='glass'): glass(gun, 0, .062, -.16, .48, .32, PI)
+    plant = lambda n, x, y, a, k: thing(p, n, 'نبتة', x, y, 0, a, k, key='plant' if n.endswith('1') else 'bush', kind='plant', block=(.22, .22)); plant('potted_plant_01', x1 - .4, y0 + .4, .5, 1.05)
     # the hall
     for i in range(5):
-        a = T * i / 5; s = p.at(*DESKS).at(0, 0, 0, a); put(s, 'office_chair', 0, -2.16, 0, PI + (.5, -.3, .2, 0, -.6)[i], .97); q = s.at(0, 0, .735)
-        picture(q, 'desk', 0, -.86 - .158, .125, .46, .2875, 0, 1.0); put(q, 'coffee_mug', -.48, -1.3, 0, i * 1.3); put(s, 'garbage_bin', .78, -1.45, 0, .3, .72)
-        {0: lambda: put(q, 'potted_plant_04', .66, -1.34, 0, 0, .9), 1: lambda: put(q, 'vintage_stapler', .55, -1.3, 0, .5), 2: lambda: put(q, 'plastic_thermos', .62, -1.3, 0, .4), 3: lambda: put(q, 'food_apple_01', .6, -1.34, 0, 0, .85), 4: lambda: put(q, 'potted_plant_04', -.7, -1.45, 0, 1, .9)}[i]()
-    c = p.at(*CHIEF, 0, PI / 2); put(c, 'mid_century_lounge_chair', -.0, .98, 0, 0, .95); q = c.at(0, 0, .745); picture(q, 'desk', .28, .158, .125, .46, .2875, PI, 1.0); put(q, 'desk_lamp_arm_01', -.75, .2, 0, .6, .7); put(q, 'coffee_mug', -.3, .2, 0, 1); put(q, 'potted_plant_04', .8, -.25)
+        a = T * i / 5; s = p.at(*DESKS).at(0, 0, 0, a); q = s.at(0, 0, .735); d = f'desk_{i + 1}'
+        thing(s, 'office_chair', f'كرسي المكتب {i + 1}', 0, -2.16, 0, PI, .97, key='chair', kind='seat', look=a + PI / 2, hips=-.05, desk=i + 1); thing(s, 'garbage_bin', 'سلة المهملات', .78, -1.45, 0, .3, .72, key='bin', kind='bin')
+        with item(f'screen_{i + 1}', 'شاشة', W(q, 0, -.86)): picture(q, 'desk', 0, -.86 - .158, .125, .46, .2875, 0, 1.0)
+        thing(q, 'coffee_mug', 'كوب', -.48, -1.3, 0, i * 1.3, key='mug', on=d, kind='mug', hold=1)
+        n, ar, x, y, g = (('potted_plant_04', 'صبّار صغير', .66, -1.34, .9), ('vintage_stapler', 'الدبّاسة', .55, -1.3, 1), ('plastic_thermos', 'الترمس', .62, -1.3, 1), ('food_apple_01', 'تفاحة', .6, -1.34, .85), ('potted_plant_04', 'صبّار صغير', -.7, -1.45, .9))[i]; thing(q, n, ar, x, y, 0, i, g, key={'potted_plant_04': 'cactus', 'vintage_stapler': 'stapler', 'plastic_thermos': 'thermos', 'food_apple_01': 'apple'}[n], on=d, hold=1, **({'kind': 'food'} if i == 3 else {}))
+    c = p.at(*CHIEF, 0, PI / 2); thing(c, 'mid_century_lounge_chair', 'كرسي المدير', 0, .98, 0, 0, .95, id='manager_chair', kind='seat', look=0.0, hips=.1, desk=6, block=None); q = c.at(0, 0, .745)
+    with item('screen_6', 'شاشة', W(q, .28)): picture(q, 'desk', .28, .158, .125, .46, .2875, PI, 1.0)
+    thing(q, 'desk_lamp_arm_01', 'مصباح المكتب', -.75, .2, 0, .6, .7, id='lamp', on='manager_desk', hold=1); thing(q, 'coffee_mug', 'كوب المدير', -.3, .2, 0, 1, key='mug', on='manager_desk', kind='mug', hold=1); thing(q, 'potted_plant_04', 'صبّار صغير', .8, -.25, key='cactus', on='manager_desk', hold=1)
     hx0, hx1, hy0, hy1 = HALL
-    picture(p, 'board', hx0 + .04, 1.6, .78, 2.34, 1.15, PI / 2); picture(p, 'sign', -1.9, hy1 - .03, 1.2, 2.0, .7, 0)
-    put(p, 'copy-machine', 3.4, hy1 - .65, 0, 0, .95); solid(3.05, 3.75, 4.8, 6, 1, 'copier')
-    for x, z, a in ((4.15, 0, .1), (4.75, 0, -.06), (4.45, .31, .2)): put(p, 'box_copy-paper', x, hy1 - .4, z, a, .78)
-    solid(3.9, 5, 5.3, 6, .6, 'boxes')
-    for x, y, a in ((7.0, 4.9, 0), (8.3, 4.9, -.1), (9.1, 3.3, -PI / 2)): put(p, 'modern_arm_chair_01', x, y, 0, a); solid(x - .4, x + .4, y - .42, y + .42, .8, 'armchair')
-    l = p.at(7.65, 3.55); l.turned([(.24, 0), (.24, .012), (.03, .04), (.03, .4), (.1, .41)], 'steel', 28); l.turned([(.45, .41), (.46, .42), (.45, .435)], 'wood', 48); put(l, 'office_notepads', 0, 0, .436, .4, .3); solid(7.3, 8, 3.2, 3.9, .45, 'low table')
-    b = p.at(hx1 - .2, -4.2, 0, -PI / 2); shelves(b); solid(hx1 - .4, hx1, -5.15, -3.25, 1.8, 'shelves')
-    r = p.at(9.5, 1.5); r.turned([(.2, 0), (.2, .02), (.02, .05), (.018, 1.75), (.0, 1.77)], 'wood', 20); solid(9.35, 9.65, 1.35, 1.65, 1.7, 'coat stand')
-    for i in range(6): g = r.at(0, 0, 1.66, T * i / 6).box(0, .07, 0, .014, .14, .014, 'wood', .005); g.matrix_world = g.matrix_world @ Matrix.Rotation(.5, 4, 'X')
-    f = p.at(hx0 + .012, -2.6, 1.3, -PI / 2); f.box(0, 0, 0, .5, .03, .62, 'wood', .006); picture(p, 'month', hx0 + .032, -2.6, 1.33, .44, .56, PI / 2)
-    put(p, 'potted_plant_02', 9.4, 5.4, 0, .4, 1.3); put(p, 'potted_plant_01', -9.5, 5.4, 0, 0, 1.2); put(p, 'potted_plant_02', -9.4, -5.3, 0, 1, 1.25); put(p, 'potted_plant_01', 2.6, -5.5, 0, 2, 1.15); put(p, 'fire_extinguisher', 9.9, -1.9, .8, PI, .7)
+    with item('drawing', 'ما على اللوح', (hx0 + .04, 1.6, .78)): picture(p, 'board', hx0 + .04, 1.6, .78, 2.34, 1.15, PI / 2)
+    with item('sign', 'شعار الشركة', (-1.9, hy1 - .03, 1.2), kind='sign'): picture(p, 'sign', -1.9, hy1 - .03, 1.2, 2.0, .7, 0)
+    thing(p, 'copy-machine', 'الطابعة', 3.4, hy1 - .65, 0, 0, .95, id='copier', kind='copier', block=(.35, .55))
+    for x, z, a in ((4.15, 0, .1), (4.75, 0, -.06), (4.45, .31, .2)): thing(p, 'box_copy-paper', 'صندوق ورق', x, hy1 - .4, z, a, .78, key='box', hold=1, block=None if z else (.27, .2), **({'on': 'box_1'} if z else {}))
+    for x, y, a in ((7.0, 4.9, 0), (8.3, 4.9, -.1), (9.1, 3.3, -PI / 2)): thing(p, 'modern_arm_chair_01', 'كرسي مريح', x, y, 0, a, key='armchair', kind='seat', look=a - PI / 2, hips=.0, soft=1)
+    l = p.at(7.65, 3.55)
+    with item('low_table', 'الطاولة الواطئة', W(l), kind='table'): l.turned([(.24, 0), (.24, .012), (.03, .04), (.03, .4), (.1, .41)], 'steel', 28); l.turned([(.45, .41), (.46, .42), (.45, .435)], 'wood', 48); solid(7.3, 8, 3.2, 3.9, .45, 'low table')
+    thing(l, 'office_notepads', 'دفاتر ملاحظات', 0, 0, .436, .4, .3, id='notepads', on='low_table', hold=1)
+    b = p.at(hx1 - .2, -4.2, 0, -PI / 2)
+    with item('shelves', 'رفوف الملفات', W(b), kind='shelves'): shelves(b); solid(hx1 - .4, hx1, -5.15, -3.25, 1.8, 'shelves')
+    r = p.at(9.5, 1.5)
+    with item('coat_stand', 'علّاقة المعاطف', W(r), kind='coat'):
+        r.turned([(.2, 0), (.2, .02), (.02, .05), (.018, 1.75), (.0, 1.77)], 'wood', 20); solid(9.35, 9.65, 1.35, 1.65, 1.7, 'coat stand')
+        for i in range(6): g = r.at(0, 0, 1.66, T * i / 6).box(0, .07, 0, .014, .14, .014, 'wood', .005); g.matrix_world = g.matrix_world @ Matrix.Rotation(.5, 4, 'X')
+    with item('month', 'لوحة موظف الشهر', (hx0 + .02, -2.6, 1.3), kind='frame'): f = p.at(hx0 + .012, -2.6, 1.3, -PI / 2); f.box(0, 0, 0, .5, .03, .62, 'wood', .006); picture(p, 'month', hx0 + .032, -2.6, 1.33, .44, .56, PI / 2)
+    plant('potted_plant_02', 9.4, 5.4, .4, 1.3); plant('potted_plant_01', -9.5, 5.4, 0, 1.2); plant('potted_plant_02', -9.4, -5.3, 1, 1.25); plant('potted_plant_01', 2.6, -5.5, 2, 1.15); thing(p, 'fire_extinguisher', 'مطفأة الحريق', 9.9, -1.9, .8, PI, .7, id='extinguisher', kind='extinguisher')
     return p, gun
