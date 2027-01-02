@@ -3,6 +3,8 @@
 import worker from "./program-worker.js?raw";
 import net from "./net.js?raw";
 import Examiner from "./examiner.js?worker";
+import Trainer from "./trainer.js?worker";
+import { mark } from "./score.js";
 export const DATA = {
   names: "أسماء ناس",
   places: "أسماء أماكن",
@@ -16,6 +18,13 @@ export const RIVAL = {
   score: { names: 7.9, places: 16.3, poetry: 9.1 },
 };
 const MAX = 6;
+export const size = (n) =>
+  n > RIVAL.params ? "larger than Kleed" : "SMALLER than Kleed, not allowed";
+// A training in words nobody can read upside down.
+export const standing = (t) => {
+  const k = RIVAL.score[t.data];
+  return `score ${t.score ?? mark(t.check)}${k ? `, Kleed has ${k}: ${(t.score ?? mark(t.check)) > k ? "BETTER than Kleed" : "still WORSE than Kleed"}` : ""}; ${size(t.params)}`;
+};
 export const MANUAL = `HOW TO BUILD A MODEL (JavaScript)
 
 The model reads the letters before, and guesses the next one. Trained long
@@ -37,12 +46,23 @@ await lab.train(net, data, {
   save: "first.net",     keeps it on the drive, every 20 seconds too
 })
 net.write(10, 0.8)                       ten lines of its own. heat 0.8
-lab.test(net, data.check)                surprise. lower is better
+lab.test(net, data.check)                surprise. LOWER is better
+lab.score(net, data.check)               score = 100 * exp(-surprise). HIGHER is
+                                         better
 await lab.save("name.net", net, data)    await lab.load("name.net")
 console.log(...)
 
-Seen lines getting better while unseen lines get worse: it is memorising.
+Surprise and score are two different numbers. Never compare one with the other.
+Surprise 3.0 is score 5.0; surprise 2.5 is score 8.2.
+Kleed: names, score ${RIVAL.score.names}, which is surprise ${(-Math.log(RIVAL.score.names / 100)).toFixed(2)}. Surprise 2.9 is WORSE than Kleed.
+
+Seen lines getting better while unseen lines get worse: it is memorising. The
+data is small and that happens soon. stopWhenWorse, decay (0.1 to 1), a batch
+of 64 and a rate of 0.001 help; so do a smaller embed and a shorter context.
 Anyone may load anyone's model and train it further.
+
+There is no require, no import, no files of your own to call: one file, with
+lab and office.
 
 The computers also reach the office:
 office.light(0.5, "orange")   office.sound(440, 0.3)   office.say("text")
@@ -51,8 +71,8 @@ await office.read("file")     await office.write("file", "text")
 office.every(ms, fn)          office.after(ms, fn)
 office.on("speech" | "death" | "broken", (e) => ...)
 
-A product is a .net file of more than ${RIVAL.params.toLocaleString("en")} parameters that scores
-higher than ${RIVAL.name} on the same data: names ${RIVAL.score.names}, places ${RIVAL.score.places}, poetry ${RIVAL.score.poetry}.`;
+A product is a .net file of more than ${RIVAL.params.toLocaleString("en")} parameters whose
+SCORE is higher than that of ${RIVAL.name} on the same data: names ${RIVAL.score.names}, places ${RIVAL.score.places}, poetry ${RIVAL.score.poetry}.`;
 export class Network {
   constructor(place, host) {
     Object.assign(this, { place, host });
@@ -66,7 +86,11 @@ export class Network {
     this.ready = new Promise((ok) => {
       const f = document.createElement("iframe");
       f.sandbox = "allow-scripts";
-      f.hidden = true;
+      // Not display: none. A phone gives a hidden frame next to no computer.
+      f.ariaHidden = "true";
+      f.tabIndex = -1;
+      f.style.cssText =
+        "position:fixed;right:0;bottom:0;width:2px;height:2px;border:0;opacity:0.01;pointer-events:none";
       f.src = "sandbox.html";
       f.onload = () => {
         const { port1, port2 } = new MessageChannel();
@@ -160,6 +184,8 @@ export class Network {
     if (!p) throw Error(`no such program: ${id}`);
     if (p.status !== "running") return p;
     p.status = status;
+    for (const w of p.trainers || []) w.terminate();
+    p.trainers = null;
     p.settled?.();
     this.port?.postMessage({ op: "kill", id: p.id });
     this.place.emit("ran", { run: p });
@@ -182,12 +208,7 @@ export class Network {
     if (!p || p.status !== "running" || !data) return;
     p.pong = performance.now();
     if (data.log !== undefined) this.print(p, data.log);
-    if (data.progress) {
-      p.training = data.progress;
-      p.curve.push([data.progress.train, data.progress.check]);
-      if (p.curve.length > 400) p.curve = p.curve.filter((_, i) => i % 2);
-      p.settled?.();
-    }
+    if (data.progress) return; // only the trainer may say how training goes
     if (data.error !== undefined) {
       this.print(p, data.error, true);
       if (data.fatal) this.stop(id, "crashed");
@@ -226,6 +247,7 @@ export class Network {
         throw Error("that file has fewer than 20 lines");
       return { text, own: true };
     }
+    if (op === "train") return this.train(p, a);
     if (op === "read") return this.read(a);
     if (op === "write") return this.write(a, b.slice(0, 20000), p.by);
     if (op === "load") {
@@ -249,6 +271,46 @@ export class Network {
       if (fresh) this.place.emit("model", { name, by: p.by, params });
       return name;
     }
+  }
+  train(p, { plain, lines, check, name, key, o }) {
+    const w = new Trainer();
+    (p.trainers ||= new Set()).add(w);
+    return new Promise((ok, no) => {
+      w.onmessage = ({ data }) => {
+        if (p.status !== "running") return;
+        if (data.progress) {
+          p.training = data.progress;
+          p.curve.push([data.progress.train, data.progress.check]);
+          if (p.curve.length > 400) p.curve = p.curve.filter((_, i) => i % 2);
+          p.settled?.();
+          this.reply(p.id, { event: key, data: data.progress });
+        }
+        if (data.save)
+          this.answer(p, "save", [o.save, data.save, name]).catch((e) =>
+            this.print(p, e.message, true),
+          );
+        if (data.done) {
+          p.training = data.done.last;
+          ok(data.done);
+        }
+        if (data.error) no(Error(data.error));
+        if (data.done || data.error) {
+          w.terminate();
+          p.trainers?.delete(w);
+        }
+      };
+      w.onerror = (e) => no(Error(e.message || "the training failed"));
+      w.postMessage({ plain, lines, check, name, o });
+    });
+  }
+  // What a model on the drive is, for whoever looks at it.
+  describe(name) {
+    const n = clean(name).replace(/(\.net)?$/, ".net"),
+      m = this.models.get(n);
+    return (
+      m &&
+      `${n} is a model, by ${m.by}, on the drive: ${m.params.toLocaleString("en")} parameters (${size(m.params)}), trained on ${m.data || "other data"}. It is numbers, not text. In a program: const net = await lab.load("${n}"); const data = await lab.data("${m.data || "names"}"); console.log(lab.score(net, data.check)). Or send it with submit_product: they measure it themselves, at no cost.`
+    );
   }
   // The parent company measures, nobody has to be believed.
   async examine(name) {

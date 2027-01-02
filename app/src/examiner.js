@@ -1,5 +1,6 @@
 // The parent company's examiner: counts the numbers itself, and asks about
 // lines nobody was shown.
+import { mark } from "./score.js";
 import { Net, split } from "./net.js";
 onmessage = async ({ data: { plain, name } }) => {
   try {
@@ -17,7 +18,7 @@ onmessage = async ({ data: { plain, name } }) => {
     postMessage({
       params: net.params,
       loss: +loss.toFixed(3),
-      score: +(100 * Math.exp(-loss)).toFixed(1),
+      score: mark(loss),
       fresh: Math.round((fresh.length / (wrote.length || 1)) * 100),
       sample: (fresh.length ? fresh : wrote).slice(0, 8),
     });

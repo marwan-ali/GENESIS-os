@@ -34,7 +34,7 @@ function tell(s) {
     file: () => [(s.fresh ? "كتب الملف " : "عدّل الملف ") + s.text, s.code],
     run: () => ["شغّل " + s.text],
     ran: () => [
-      `${s.text}: ${ENDS[s.status] || s.status}${s.training ? `. ${s.training.params.toLocaleString("en")} معامل، ما لم يره ${s.training.check}` : ""}`,
+      `${s.text}: ${ENDS[s.status] || s.status}${s.training ? `. ${s.training.params.toLocaleString("en")} معامل، ما لم يره ${s.training.check}${s.training.score ? `، الدرجة ${s.training.score}${s.training.rival ? ` و«كليد» ${s.training.rival}` : ""}، ${s.training.steps} خطوة` : ""}` : ""}`,
       [...(s.out || []), ...(s.training?.sample || [])].join("\n"),
     ],
     model: () => [

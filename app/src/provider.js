@@ -15,6 +15,8 @@ const row = (m) => ({
   out: m.pricing?.completion * 1e6,
 });
 const acts = (m) =>
+  // ":batch" and its like do not answer in a conversation.
+  !/:(?!free$)/.test(m.id) &&
   m.supported_parameters?.includes("tools") &&
   !(m.context_length < 32000) &&
   !/guard|safe|ocr|embed|image|audio/i.test(m.id);

@@ -373,6 +373,16 @@ export class Screen {
     );
     this.text_(`ما رآه ${t.train}`, x + w - 18, y + 56, 15, "#3b7dd8");
     this.text_(`ما لم يره ${t.check}`, x + w - 150, y + 56, 15, "#d0603c");
+    const rival = RIVAL.score[t.data];
+    if (t.score)
+      this.text_(
+        `الدرجة ${t.score}${rival ? ` / كليد ${rival}` : ""}`,
+        x + 20,
+        y + 56,
+        15,
+        rival && t.score > rival ? "#1f8f4e" : "#6a7673",
+        { align: "left", bold: true },
+      );
     c.fillStyle = "#fff";
     c.fillRect(px, py, pw, ph);
     c.lineWidth = 2.5;

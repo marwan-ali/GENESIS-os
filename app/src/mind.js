@@ -1,6 +1,6 @@
 // One mind for each body. It loops at its own pace: notice, think, act.
 import { CAST } from "./cast.js";
-import { MANUAL, RIVAL, clean } from "./network.js";
+import { MANUAL, RIVAL, clean, size, standing } from "./network.js";
 import { GESTURES } from "./person.js";
 import { ROOMS } from "./place.js";
 import { clock, minutes, DAY } from "./words.js";
@@ -9,7 +9,7 @@ const MAP = `Places and things, by the names the tools know:
 - hall: a very large room under a low glowing ceiling, green carpet. In the middle five joined desks: desk_1..desk_5, each with computer_N, chair_N, bin_N, papers_N, pencils_N. board (a whiteboard on the west wall), manager_desk with computer_6, manager_chair, lamp, month (the employee of the month, framed), sign, clock, copier, box_1..3, files_1..6, shelves, armchair_1..3 round low_table, coat_stand, extinguisher, plant_2, plant_3, bush_1, bush_2.
 - kitchen: the break room, through the opening in the north wall. table with seat_1..seat_5, cake, croissant, apple_1, apple_2, mug_1..; fridge, microwave, toaster, coffee, counter with a sink, cooler (water), vending (snacks), kitchen_bin, plant_1. On the wall, in plain sight, case: a glass case with a pistol in it. No one has ever said why.
 - corridor: long, white, empty, through the opening in the east wall. Its doors do not open.`;
-const world = `The firm is called Lubb (لُبّ). It makes small minds: models that learn letters and write lines of their own. This branch has made nothing yet. The parent company (الشركة الأم) has written: today, by five o'clock, a product, or the branch is closed and everyone in it is fired. The rival, Ejontec (إيجونتك), has just shown its largest model, Kleed (كليد), ${RIVAL.params.toLocaleString("en")} parameters. A product must be larger than Kleed and score higher than it on the same data. The models are real, and so is the training: it takes as long as it takes.`;
+const world = `The firm is called Lubb (لُبّ). It makes small minds: models that learn letters and write lines of their own. This branch has made nothing yet. The parent company (الشركة الأم) has written: today, by five o'clock, a product, or the branch is closed and everyone in it is fired. The rival, Ejontec (إيجونتك), has just shown its largest model, Kleed (كليد), ${RIVAL.params.toLocaleString("en")} parameters. A product must be larger than Kleed and have a higher score than it on the same data (names 7.9, places 16.3, poetry 9.1; a score is 100·e^(−surprise), so low surprise is high score, and surprise 2.9 is only score 5.5). The models are real, and so is the training: it takes as long as it takes.`;
 export const SYSTEM = (p) => {
   const others = CAST.filter((c) => c.id !== p.id)
     .map((c) => `${c.id} (${c.ar}${c.boss ? ", the manager" : ""})`)
@@ -303,7 +303,8 @@ export class Mind {
         const mineToo = d.to === me || d.to === "everyone" || !d.to;
         if (far < 6) p.watch = o;
         // Spoken to by name: whatever else was planned can wait.
-        if (d.to === me) this.asked = d.by;
+        // But two who keep answering each other never get to do anything.
+        if (d.to === me && (this.talked || 0) < 2) this.asked = d.by;
         return tell(
           `${d.by} says${d.to && d.to !== "everyone" ? " to " + name(d.to) : ""}${d.mood && d.mood !== "calm" ? `, ${d.mood}` : ""}: "${d.text}"`,
           mineToo ? 1 : 0,
@@ -360,7 +361,7 @@ export class Mind {
         return (
           mine ||
           tell(
-            `A model of ${d.params.toLocaleString("en")} parameters appears on the drive: ${d.name}, by ${d.by}.`,
+            `A model of ${d.params.toLocaleString("en")} parameters (${size(d.params)}) appears on the drive: ${d.name}, by ${d.by}.`,
           )
         );
       case "ran": {
@@ -371,7 +372,7 @@ export class Mind {
           .map((l) => l.text)
           .join(" | ");
         return tell(
-          `${r.by === me ? "Your program" : r.by + "'s program"} ${r.file} ${r.status}.${last ? " It printed: " + last : ""}`,
+          `${r.by === me ? "Your program" : r.by + "'s program"} ${r.file} ${r.status}.${r.training ? ` On lines it never saw: ${standing(r.training)}.` : ""}${last ? " It printed: " + last : ""}`,
           r.by === me ? 1 : 0,
         );
       }
@@ -512,6 +513,11 @@ export class Mind {
   stir(level) {
     this.woken?.();
     if (level < 2) return;
+    // One fright is enough for a while, or ten wonders in a row would keep
+    // them from ever finishing a step.
+    const now = this.place.time;
+    if (now - (this.startled ?? -99) < 15) return;
+    this.startled = now;
     this.broke = true;
     if (this.state === "thinking") this.abort?.abort();
     else if (this.acting && !["shoot", "hit"].includes(this.acting))
@@ -594,7 +600,7 @@ export class Mind {
           runs
             .map(
               (r) =>
-                `${r.file} (${r.by}, ${r.training.params.toLocaleString("en")} parameters, unseen ${r.training.check}, ${Math.ceil(r.training.left / 60)} min left)`,
+                `${r.file} (${r.by}, ${r.training.params.toLocaleString("en")} parameters, ${standing(r.training)}, ${Math.ceil(r.training.left / 60)} min left)`,
             )
             .join("; ") +
           ".",
@@ -618,7 +624,11 @@ export class Mind {
             .join(" · "),
       );
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
-    if (this.asked)
+    if ((this.talked || 0) > 1)
+      out.push(
+        "You have been talking for a while. No more agreeing and promising: do now, with a tool, what you said you would do. Nobody needs an answer first.",
+      );
+    else if (this.asked)
       out.push(
         `${this.asked} spoke to you, by name, and waits. Answer with say first, to what was said.`,
       );
@@ -1197,7 +1207,7 @@ export class Mind {
           ),
           ...[...N.models].map(
             ([n, m]) =>
-              `${n}: a model of ${m.params.toLocaleString("en")} parameters, ${m.data || "own"} data, by ${m.by}`,
+              `${n}: a model of ${m.params.toLocaleString("en")} parameters (${size(m.params)}), ${m.data || "own"} data, by ${m.by}`,
           ),
           ...N.running.map((r) => `running: ${r.file}, by ${r.by}`),
         ].join("\n");
@@ -1225,6 +1235,12 @@ export class Mind {
           });
           await p.pause(2);
           return `${t.length} lines, one example each. For instance:\n${t.slice(k, k + 12).join("\n")}`;
+        }
+        const model = N.describe(n);
+        if (model) {
+          s.show("files");
+          await p.pause(1.5);
+          return model;
         }
         const text = N.read(n);
         s.show("editor", { file: clean(n), text, typed: text.length });
@@ -1282,7 +1298,7 @@ export class Mind {
         .slice(-14)
         .map((l) => (l.error ? "ERROR " : "") + l.text)
         .join("\n");
-    return `${r.file}: ${r.status}${t ? `\n${t.params.toLocaleString("en")} parameters, step ${t.steps}. Surprise on seen lines ${t.train}, on unseen lines ${t.check}. ${r.status === "running" ? `${Math.ceil(t.left / 60)} minutes left; it goes on without you.` : ""}\nIt writes: ${t.sample.join(" / ")}` : ""}${log ? "\nprinted:\n" + log : ""}`;
+    return `${r.file}: ${r.status}${t ? `\n${t.params.toLocaleString("en")} parameters, step ${t.steps}. Surprise on seen lines ${t.train}, on unseen lines ${t.check}. That is ${standing(t)}. ${r.status === "running" ? `${Math.ceil(t.left / 60)} minutes left; it goes on without you.` : ""}\nIt writes: ${t.sample.join(" / ")}` : ""}${log ? "\nprinted:\n" + log : ""}`;
   }
   async lay(on, floor) {
     const p = this.person,
@@ -1381,10 +1397,14 @@ export class Mind {
     };
     switch (t.kind) {
       case "coffee":
+        if (p.holding?.kind === "mug" && p.holding.fill)
+          return `you already hold ${p.holding.name}, full. use ${p.holding.id} to drink it, or put it down`;
         this.did("makes coffee");
         await fill("a mug of coffee", "coffee");
         return "a hot coffee is in your hand. use it to drink";
       case "water":
+        if (p.holding?.kind === "mug" && p.holding.fill)
+          return `you already hold ${p.holding.name}, full. use ${p.holding.id} to drink it, or put it down`;
         await fill("a mug of water", "water");
         return "cold water is in your hand. use it to drink";
       case "mug":
@@ -1679,15 +1699,30 @@ export class Mind {
       this.woken = null;
       await this.act("wait", { seconds: 12 }).catch(() => {});
     }
+    const idle = [
+      "say",
+      "gesture",
+      "remember",
+      "look",
+      "look_at",
+      "wait",
+      "stand",
+      "answer_voice",
+    ];
+    if (calls.some((c) => !idle.includes(c.function.name))) this.talked = 0;
+    else if (calls.some((c) => c.function.name === "say"))
+      this.talked = (this.talked || 0) + 1;
     for (const c of calls) {
       let result;
       if (!p.alive || this.over) result = "nothing";
-      else if (this.asked && c !== calls[0])
+      else if (this.asked && c.function.name === "say" && c !== calls[0])
         result = `you leave it for now: ${this.asked} has just spoken to you`;
       else if (this.broke)
         result = "you do not get to it, something happened first";
       else {
-        const name = (this.state = this.acting = c.function.name);
+        const name = (this.state = this.acting = c.function.name),
+          room = () => this.place.roomAt(p.pos.x, p.pos.z, 0.3) || "hall",
+          from = room();
         let a = {};
         try {
           a =
@@ -1703,6 +1738,10 @@ export class Mind {
               : e.message;
           if (p.alive && !this.broke) await p.pause(0.6).catch(() => {});
         }
+        // A tool walks by itself, and whoever is not told finds themselves
+        // elsewhere and is frightened.
+        if (p.alive && room() !== from)
+          result += `. You walked from the ${from} to the ${room()} for this, on your own feet`;
         this.acting = this.woken = null;
         this.host.acted(p, name, a, String(result));
       }
@@ -1728,6 +1767,11 @@ const plain = (t) =>
       /(?<=[\u0621-\u064a])[a-z\u00c0-\u024f]+(?=[\u0621-\u064a])/gi,
       " ",
     )
+    // Hebrew, Cyrillic, Chinese and the like: never meant.
+    .replace(/[\u0370-\u05ff\u0900-\u0fff\u3040-\u9fff\uac00-\ud7af]+/g, " ")
+    // "I think:", in either language, before the thought itself.
+    .replace(/^\s*أفك[\u0651]?ر\s*[:：]\s*/, "")
+    .replace(/^[a-z][a-z' ,]{14,}[:.]\s*(?=[\u0621-\u064a«])/i, "")
     .split("\n")
     .filter((l) => !/[a-z]/i.test(l) || /[\u0621-\u064a]/.test(l))
     .join("\n")

@@ -120,7 +120,10 @@ place.on((type, d) => {
       return log("ran", r.by, r.file, {
         status: r.status,
         out: r.log.slice(-10).map((l) => l.text),
-        training: r.training,
+        training: r.training && {
+          ...r.training,
+          rival: RIVAL.score[r.training.data],
+        },
       });
     }
     case "model":

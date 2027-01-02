@@ -26,6 +26,12 @@
     }
   };
   const breathe = () => new Promise((ok) => later(ok, 0));
+  // What people reach for out of habit, answered with what there is.
+  const missing = (what) => () => {
+    throw Error(
+      `there is no ${what} here. lab and office are already at hand: await lab.data("names"), await lab.load("a.net"), lab.score(net, data.check), await office.read("file")`,
+    );
+  };
   const lab = {
     async data(name) {
       const { text, own } = await ask("data", String(name));
@@ -48,68 +54,49 @@
     },
     async train(net, data, o = {}) {
       const {
-          minutes = 2,
-          rate = 0.0015,
-          batch = 32,
-          decay = 0,
-          stopWhenWorse = false,
-          save,
-          each,
-        } = o,
-        x = net.encode(data.lines),
-        t0 = performance.now(),
-        end = t0 + Math.min(20, +minutes || 2) * 60000;
-      let loss = 0,
-        k = 0,
-        next = 0,
-        kept = t0,
-        best = Infinity,
-        worse = 0,
-        last;
-      for (;;) {
-        const s = performance.now();
-        // A short burst, then the computer may breathe and answer.
-        while (performance.now() - s < 120) {
-          loss = loss * 0.98 + net.learn(x, batch, rate, decay) * 0.02;
-          k++;
-        }
-        const now = performance.now(),
-          over = now >= end;
-        if (now >= next || over) {
-          next = now + 4000;
-          last = {
-            params: net.params,
-            steps: net.steps,
-            train: +(loss / (1 - 0.98 ** k)).toFixed(3),
-            check: +net.judge(data.check, 600).toFixed(3),
-            left: Math.max(0, Math.round((end - now) / 1000)),
-            data: data.name,
-            sample: net.write(2, 0.8),
-          };
-          post({ progress: last });
-          if (each) each(last);
-          worse = last.check > best ? worse + 1 : 0;
-          best = Math.min(best, last.check);
-          if (stopWhenWorse && worse > 4) {
-            console.log("stopped: unseen lines were getting worse");
-            break;
-          }
-          if (stopWhenWorse ? save && !worse : save && now - kept > 20000) {
-            kept = now;
-            await lab.save(save, net, data);
-          }
-        }
-        if (over) break;
-        await breathe();
-      }
-      // With stopWhenWorse the best state is on the drive already.
-      if (save && !stopWhenWorse) await lab.save(save, net, data);
+        minutes = 2,
+        rate = 0.0015,
+        batch = 32,
+        decay = 0,
+        stopWhenWorse = false,
+        save,
+        each,
+      } = o;
+      if (!(net instanceof Net) || !data?.lines?.length || !data.check?.length)
+        throw Error(
+          "lab.train needs (net, data), made by lab.model and lab.data",
+        );
+      const key = "training" + ++n;
+      if (each) handlers[key] = [each];
+      const { plain, last, early } = await ask("train", {
+        plain: net.plain(),
+        lines: data.lines,
+        check: data.check,
+        name: data.name,
+        key,
+        o: {
+          minutes: Math.max(0.02, Math.min(20, +minutes || 2)),
+          rate: +rate || 0.0015,
+          batch: +batch || 32,
+          decay: +decay || 0,
+          stopWhenWorse: !!stopWhenWorse,
+          save: save ? String(save) : null,
+        },
+      });
+      const now = Net.from(plain);
+      net.w = now.w;
+      net.steps = now.steps;
+      if (early)
+        console.log(
+          "stopped early: unseen lines were getting worse. The best state was kept",
+        );
       console.log(
-        `trained ${net.steps} steps. surprise: seen ${last.train}, unseen ${last.check}`,
+        `trained ${net.steps} steps. surprise: seen ${last.train}, unseen ${last.check}. score on unseen lines ${last.score}`,
       );
       return last;
     },
     test: (net, lines) => +net.judge(lines).toFixed(3),
+    score: (net, lines) => +(100 * Math.exp(-net.judge(lines))).toFixed(1),
     save: (name, net, data) =>
       ask("save", String(name), net.plain(), data?.name),
     load: async (name) => Net.from(await ask("load", String(name))),
@@ -180,6 +167,8 @@
         "console",
         "setTimeout",
         "setInterval",
+        "require",
+        "module",
         '"use strict";\n' + data.code,
       );
     } catch (e) {
@@ -191,6 +180,8 @@
       console,
       (f, ms, ...a) => office.after(ms, () => f(...a)),
       (f, ms) => office.every(ms, f),
+      missing("require"),
+      {},
     ).then(
       () => {
         done = true;
