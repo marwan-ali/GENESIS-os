@@ -403,7 +403,13 @@ export class Person {
       if (Object.values(TALK).concat("chat").includes(this.playing))
         this.rest();
     }
+    // The mixer skips bones its clip holds still, so what the gaze added last
+    // time has to be taken off first, or the neck winds up.
+    for (const b of [this.bones.Neck, this.bones.Head])
+      if (b.userData.q) b.quaternion.copy(b.userData.q);
     this.mixer.update(dt);
+    for (const b of [this.bones.Neck, this.bones.Head])
+      (b.userData.q ||= b.quaternion.clone()).copy(b.quaternion);
     this.pose(dt);
   }
   pose(dt = 0) {

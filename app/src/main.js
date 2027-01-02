@@ -236,21 +236,26 @@ function drawTags(now) {
     }
     list.push({ g, x: ((v.x + 1) * w) / 2, y: ((1 - v.y) * h) / 2 });
   }
-  // Nobody's words cover another's: the farther up gives way upward.
-  list.sort((a, b) => b.y - a.y);
-  for (const [i, a] of list.entries()) {
+  // Nobody's words cover another's: each gives way upward, and where there is
+  // no room the older words go.
+  list.sort((a, b) => b.g.talk - a.g.talk || b.g.until - a.g.until);
+  const placed = [];
+  const over = (a) =>
+    placed.find(
+      (b) =>
+        Math.abs(a.x - b.x) < (a.g.w + b.g.w) / 2 &&
+        a.y > b.y - b.g.h &&
+        a.y - a.g.h < b.y,
+    );
+  for (const a of list) {
     const half = a.g.w / 2;
     a.x = Math.max(half + 6, Math.min(w - half - (w > h ? 146 : 6), a.x));
-    for (let k = 0; k < i; k++) {
-      const b = list[k];
-      if (
-        Math.abs(a.x - b.x) < half + b.g.w / 2 &&
-        a.y > b.y - b.g.h &&
-        a.y - a.g.h < b.y
-      )
-        a.y = b.y - b.g.h - 2;
-    }
+    for (let k = 0, b; k < 6 && (b = over(a)); k++) a.y = b.y - b.g.h - 2;
     a.y = Math.max(a.y, a.g.h + 52);
+    const lost = !!over(a);
+    if (a.g.lost !== lost) a.g.t.style.opacity = (a.g.lost = lost) ? 0 : 1;
+    if (lost) continue;
+    placed.push(a);
     a.g.t.style.transform = `translate(-50%,-100%) translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
   }
 }
