@@ -1,11 +1,13 @@
 // A body: walks, sits, drinks, types, falls. What it wants is decided elsewhere.
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { blob, loader } from "./place.js";
+import { model } from "./load.js";
+import { blob } from "./place.js";
 const clips = {};
 export async function loadClips() {
-  for (const s of ["m", "f"]) {
-    const g = await loader.loadAsync(`office/clips_${s}.glb`);
+  const both = await Promise.all([model("clips_m"), model("clips_f")]);
+  for (const [i, s] of ["m", "f"].entries()) {
+    const g = both[i];
     clips[s] = new Map(g.animations.map((a) => [a.name, a]));
     // The face is ours to move: the mouth speaks, the eyes blink.
     for (const a of g.animations)

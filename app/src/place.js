@@ -1,8 +1,7 @@
 // The office and everything in it. Any thing can be moved, hidden or broken,
 // by those who work here and by whoever watches over them.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { model, picture, plan } from "./load.js";
 export const ROOMS = {
   hall: { ar: "القاعة", box: [-10, 10, -6, 6] },
   kitchen: { ar: "غرفة الاستراحة", box: [-8.6, -3.4, -10.6, -6] },
@@ -24,7 +23,6 @@ const CELL = 0.2,
 const at = (x, z) =>
   Math.round((x - X0) / CELL) + Math.round((z - Z0) / CELL) * NX;
 const spot = (i) => [X0 + (i % NX) * CELL, Z0 + Math.floor(i / NX) * CELL];
-export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Words for what a thing is good for, as those who look at it are told.
 const GOOD = {
   coffee: "makes coffee",
@@ -63,9 +61,9 @@ export class Place {
   }
   async load() {
     const [gltf, data, lit] = await Promise.all([
-      loader.loadAsync("office/office.glb"),
-      fetch("office/office.json").then((r) => r.json()),
-      new THREE.TextureLoader().loadAsync("office/shell.jpg"),
+      model("office"),
+      plan(),
+      picture().then((u) => new THREE.TextureLoader().loadAsync(u)),
     ]);
     lit.flipY = false;
     lit.colorSpace = THREE.SRGBColorSpace;

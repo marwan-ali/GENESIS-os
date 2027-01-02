@@ -643,3 +643,13 @@ h1 {
     font-size: 11px;
   }
 }
+/* While the office arrives, the button itself fills up. */
+#wake:disabled {
+  opacity: 1;
+  color: var(--ink);
+  background: linear-gradient(
+    to left,
+    #7d6a2c calc(var(--done, 0) * 100%),
+    #2a2c20 calc(var(--done, 0) * 100%)
+  );
+}

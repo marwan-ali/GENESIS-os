@@ -4,7 +4,8 @@ import "@fontsource/noto-sans-arabic/arabic-500.css";
 import "@fontsource/noto-sans-arabic/arabic-700.css";
 import "@fontsource/noto-kufi-arabic/arabic-700.css";
 import { CAST } from "./cast.js";
-import { Place, loader } from "./place.js";
+import { model, onProgress } from "./load.js";
+import { Place } from "./place.js";
 import { Person, loadClips } from "./person.js";
 import { Network, RIVAL, DATA } from "./network.js";
 import { Screen } from "./screen.js";
@@ -1237,7 +1238,8 @@ function bleed() {
 }
 // ---- beginning
 async function prepare() {
-  await Promise.all([
+  const [bodies] = await Promise.all([
+    Promise.all(CAST.map((c) => model(c.body))),
     place.load(),
     loadClips(),
     document.fonts.load("700 40px 'Noto Sans Arabic'", "لب"),
@@ -1245,9 +1247,6 @@ async function prepare() {
     document.fonts.load("700 40px 'Noto Kufi Arabic'", "لب"),
   ]);
   for (const t of place.things.values()) things.set(t.id, t.ar);
-  const bodies = await Promise.all(
-    CAST.map((c) => loader.loadAsync(`office/${c.body}.glb`)),
-  );
   CAST.forEach((c, i) => new Person(place, bodies[i], c));
   network = new Network(place, {
     light(l, c, r) {
@@ -1419,6 +1418,7 @@ function door() {
   $("ask").hidden = !!k;
   $("tail").textContent = k ? "…" + k.slice(-4) : "";
   $("fresh").hidden = !old;
+  if ($("wake").disabled) return;
   $("wake").textContent = old ? `أكمل اليوم (${clock(old)})` : "ابدأ اليوم";
 }
 const keySays = (text, bad) => {
@@ -1446,7 +1446,11 @@ async function activate() {
   $("key").blur();
   door();
   keySays(
-    good ? "المفتاح يعمل. ابدأ اليوم." : "حُفظ المفتاح، ولم نستطع فحصه الآن.",
+    good
+      ? $("wake").disabled
+        ? "المفتاح يعمل. المكتب في الطريق."
+        : "المفتاح يعمل. ابدأ اليوم."
+      : "حُفظ المفتاح، ولم نستطع فحصه الآن.",
   );
 }
 $("activate").onclick = activate;
@@ -1609,15 +1613,32 @@ if (new URLSearchParams(location.search).has("test"))
     .catch(() => {});
   if (store.get("genesis.budget"))
     $("budget").value = store.get("genesis.budget");
-  old = await saved.kept();
+  onProgress((k) => {
+    $("wake").textContent =
+      k < 1 ? `يصل المكتب: ${Math.floor(k * 100)}%` : "نرتّب المكتب…";
+    $("wake").style.setProperty("--done", k);
+  });
+  const office = prepare();
+  office.catch(() => {});
+  // A database that never answers must not keep the door shut.
+  old = await Promise.race([
+    saved.kept(),
+    new Promise((ok) => setTimeout(ok, 6000)),
+  ]);
   if (old?.v !== 3) old = null;
   door();
   try {
-    await prepare();
+    await office;
   } catch (e) {
     console.error(e);
-    $("start").append(el("p", "تعذّر تحميل المكتب: " + e.message));
+    keySays("لم يكتمل المكتب: " + e.message, true);
+    // What arrived is kept, so trying again only brings the rest.
+    $("script").replaceWith(
+      button("حاول من جديد", () => location.reload(), "main"),
+    );
+    $("wake").textContent = "لم يكتمل المكتب";
     return;
   }
   for (const id of ["wake", "script"]) $(id).disabled = false;
+  door();
 })();
