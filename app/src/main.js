@@ -438,7 +438,10 @@ function drawCard() {
       c.append(t);
       const with_ = provider?.now?.[o.id];
       if (with_) {
-        const n = el("small", with_.replace(/^.*\//, ""));
+        const n = el(
+          "small",
+          `${with_.replace(/^.*\//, "")} · ${provider.times[o.id].last.toFixed(1)}s`,
+        );
         n.dir = "ltr";
         c.append(n);
       }
@@ -767,6 +770,15 @@ function drawLog(more) {
   if (end) o.scrollTop = o.scrollHeight;
 }
 const facts = () => ({
+  speed: Object.entries(provider?.times || {}).map(
+    ([id, t]) =>
+      `${word(id)}: ${t.n} فكرة، المعدّل ${(t.sum / t.n).toFixed(1)} ث، الأبطأ ${t.max.toFixed(1)} ث، ${Object.entries(
+        t.by,
+      )
+        .map(([m, n]) => `${m} ×${n}`)
+        .join("، ")}`,
+  ),
+  faults: Object.entries(provider?.faults || {}).map(([m, e]) => `${m}: ${e}`),
   clock: clock(place),
   product: state.product,
   over: state.over,
@@ -1043,7 +1055,6 @@ function finish(how) {
 }
 // ---- host for the minds
 const host = {
-  failures: 0,
   running: () =>
     isOn() ? Promise.resolve() : new Promise((ok) => waiting.push(ok)),
   changed: () => (dirtyPeople = true),
@@ -1107,16 +1118,16 @@ const host = {
       hint(`${p.ar} ${p.sex === "f" ? "تجيبك" : "يجيبك"}: ${text}`);
     drawVoices();
   },
-  async trouble(e) {
-    host.failures++;
-    if (e.status === 401 || e.status === 403)
-      return halt("المفتاح غير مقبول. " + e.message);
+  // Each mind counts its own failures: one bad line must not slow the rest.
+  async trouble(e, mind) {
+    mind.failures = (mind.failures || 0) + 1;
+    if (e.status === 401) return halt("المفتاح غير مقبول. " + e.message);
     if (e.status === 402) return halt("لا رصيد كافياً في OpenRouter.");
-    if (host.failures > 12)
-      return halt("تعذّر الوصول إلى النموذج: " + e.message);
-    hint("النموذج لا يجيب، نحاول من جديد. " + e.message);
+    if (mind.failures > 8) return halt("تعذّر الوصول إلى النموذج: " + e.message);
+    if (mind.failures > 1)
+      hint(`${mind.person.ar} ينتظر جواب النموذج. ${e.message}`);
     await new Promise((ok) =>
-      setTimeout(ok, Math.min(20000, 1500 * host.failures)),
+      setTimeout(ok, Math.min(8000, 700 * mind.failures)),
     );
   },
 };
@@ -1335,7 +1346,7 @@ async function begin(who, old) {
   drawPeople();
   drawViews();
   for (const m of minds)
-    setTimeout(() => m.live(), m.person.boss ? 0 : 1200 + Math.random() * 5000);
+    setTimeout(() => m.live(), m.person.boss ? 0 : 700 + Math.random() * 2500);
   if (who.real) setInterval(saveNow, 20000);
 }
 let saving = false;

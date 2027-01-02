@@ -134,7 +134,7 @@ const COMMON = [
   fn(
     "wait",
     "Let time pass: rest, watch, listen. Ends when something happens.",
-    { seconds: N("2 to 60") },
+    { seconds: N("2 to 15, in an armchair 30") },
   ),
   fn("remember", "Keep something in mind for good.", { text: S("what") }),
 ];
@@ -302,6 +302,8 @@ export class Mind {
         if (far > (same ? 9 : 4.5)) return;
         const mineToo = d.to === me || d.to === "everyone" || !d.to;
         if (far < 6) p.watch = o;
+        // Spoken to by name: whatever else was planned can wait.
+        if (d.to === me) this.asked = d.by;
         return tell(
           `${d.by} says${d.to && d.to !== "everyone" ? " to " + name(d.to) : ""}${d.mood && d.mood !== "calm" ? `, ${d.mood}` : ""}: "${d.text}"`,
           mineToo ? 1 : 0,
@@ -616,6 +618,10 @@ export class Mind {
             .join(" · "),
       );
     if (this.notes.length) out.push("You remember: " + this.notes.join(" · "));
+    if (this.asked)
+      out.push(
+        `${this.asked} spoke to you, by name, and waits. Answer with say first, to what was said.`,
+      );
     out.push("(بالعربية الفصحى. فكرة قصيرة في رأسك، ثم افعل.)");
     return out.join("\n\n");
   }
@@ -782,7 +788,7 @@ export class Mind {
           (x) =>
             x !== p && x.alive && !x.gone && this.far(x) < 9 && this.canSee(x),
         );
-        await p.pause(Math.min(6, 0.9 + text.length * 0.045));
+        await p.pause(Math.min(3.5, 0.6 + text.length * 0.03));
         return near.length
           ? `heard by ${near.map((x) => x.id).join(", ")}`
           : "nobody is near enough to hear it";
@@ -1164,7 +1170,7 @@ export class Mind {
         );
       }
       case "wait": {
-        let s = Math.max(2, Math.min(60, +a.seconds || 8));
+        let s = Math.max(2, Math.min(p.seat?.soft ? 30 : 15, +a.seconds || 8));
         let up = false;
         this.woken = () => (up = true);
         if (this.news.length) up = true;
@@ -1533,6 +1539,7 @@ export class Mind {
         : `${show(g)} Now it is ${o.id}'s turn`;
   }
   feel(dt) {
+    this.person.fidget(dt, this.state === "thinking" || this.acting === "wait");
     const n = this.need,
       desk = !!this.person.seat?.desk;
     n.hunger = Math.min(100, n.hunger + dt * 0.055);
@@ -1581,7 +1588,7 @@ export class Mind {
         await this.once();
       } catch (e) {
         console.error(e);
-        await this.host.trouble(e);
+        await this.host.trouble(e, this);
       }
       this.host.changed();
     }
@@ -1620,6 +1627,7 @@ export class Mind {
     this.state = "thinking";
     this.host.changed();
     const text = this.observe();
+    this.asked = null;
     this.messages.push({ role: "user", content: text });
     this.trim();
     this.abort = new AbortController();
@@ -1635,16 +1643,16 @@ export class Mind {
       // Nothing was decided, so the moment is told again.
       this.messages.pop();
       this.news.unshift(...this.told);
-      if (e.name !== "AbortError") await this.host.trouble(e);
+      if (e.name !== "AbortError") await this.host.trouble(e, this);
       return;
     }
     if (!p.alive || this.over) return void this.messages.pop();
     const calls = (reply.tool_calls || []).slice(0, 5);
     if (!calls.length && !String(reply.content || "").trim()) {
       this.messages.pop();
-      return this.host.trouble(Error("أجاب النموذج بلا شيء."));
+      return this.host.trouble(Error("أجاب النموذج بلا شيء."), this);
     }
-    this.host.failures = 0;
+    this.failures = 0;
     let thought = String(reply.content || "").trim();
     const arabic = (thought.match(/[\u0600-\u06ff]/g) || []).length,
       latin = (thought.match(/[a-z]/gi) || []).length;
@@ -1675,6 +1683,8 @@ export class Mind {
     for (const c of calls) {
       let result;
       if (!p.alive || this.over) result = "nothing";
+      else if (this.asked && c !== calls[0])
+        result = `you leave it for now: ${this.asked} has just spoken to you`;
       else if (this.broke)
         result = "you do not get to it, something happened first";
       else {

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vite build && node tests/acts.js && node tests/browser.js && node tests/update.js && node tests/load.js"
+    "test": "vite build && node tests/crew.js && node tests/acts.js && node tests/browser.js && node tests/update.js && node tests/load.js"
   },
   "devDependencies": {
     "@fontsource/noto-kufi-arabic": "^6.0.1",

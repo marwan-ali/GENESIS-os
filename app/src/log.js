@@ -75,6 +75,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border-radius:8p
 <p>حتى الساعة ${esc(f.clock)}. ${f.product ? `المنتج: «${esc(f.product.name)}»، ${f.product.params.toLocaleString("en")} معامل، والدرجة ${f.product.score} مقابل ${f.product.rival} لـ«كليد».` : "لا منتج."}${f.dead.length ? ` مات: ${esc(f.dead.join("، "))}.` : ""}</p>
 <ol>${rows}</ol>
 ${list(
+  "سرعة العقول",
+  [...f.speed, ...f.faults].map((t) => `<p dir="auto">${esc(t)}</p>`),
+)}
+${list(
   "النماذج",
   f.models.map(
     (m) =>
@@ -98,5 +102,9 @@ export const plainText = (story, f) =>
       const [t, more] = tell(s);
       return `[${s.c}] ${s.by ? word(s.by) + ": " : ""}${s.kind === "thought" ? `(${t})` : t}${more ? "\n    " + String(more).replace(/\n/g, "\n    ") : ""}`;
     }),
+    "",
+    "=== سرعة العقول",
+    ...f.speed,
+    ...f.faults,
     ...f.files.flatMap((m) => ["", `=== ${m.n} (${word(m.by)})`, m.text]),
   ].join("\n");

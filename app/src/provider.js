@@ -82,65 +82,171 @@ export async function check(key) {
   if (r.status === 401 || r.status === 403) return false;
   throw Error("HTTP " + r.status);
 }
-export class DeepSeek {
-  constructor({ key, model, onCost, patience = 90 }) {
-    Object.assign(this, { key, model, onCost, patience, quiet: true });
+// Puts a reply together from the pieces it arrives in.
+export async function gather(r, onFirst) {
+  const m = {
+    role: "assistant",
+    content: "",
+    tool_calls: [],
+    reasoning_details: [],
+  };
+  let usage,
+    rest = "",
+    first = true,
+    some = false;
+  const reader = r.body.getReader(),
+    text = new TextDecoder();
+  const line = (l) => {
+    if (!l.startsWith("data:")) return;
+    l = l.slice(5).trim();
+    if (!l || l === "[DONE]") return;
+    const c = JSON.parse(l);
+    if (c.error || c.choices?.[0]?.error)
+      throw fault(c.error || c.choices[0].error);
+    if (c.usage) usage = c.usage;
+    const d = c.choices?.[0]?.delta;
+    if (!d) return;
+    if (
+      d.content ||
+      d.tool_calls?.length ||
+      d.reasoning ||
+      d.reasoning_details?.length
+    ) {
+      some = true;
+      if (first) ((first = false), onFirst?.());
+    }
+    if (d.content) m.content += d.content;
+    for (const t of d.tool_calls || []) {
+      const o = (m.tool_calls[t.index ?? 0] ||= {
+        id: "",
+        type: "function",
+        function: { name: "", arguments: "" },
+      });
+      if (t.id) o.id = t.id;
+      if (t.function?.name) o.function.name ||= t.function.name;
+      if (t.function?.arguments) o.function.arguments += t.function.arguments;
+    }
+    for (const t of d.reasoning_details || []) {
+      const o = m.reasoning_details.at(-1);
+      if (o && o.type === t.type && o.index === t.index) {
+        for (const k of ["text", "summary", "data"])
+          if (t[k]) o[k] = (o[k] || "") + t[k];
+        if (t.signature) o.signature = t.signature;
+      } else m.reasoning_details.push({ ...t });
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? "\n" : text.decode(value, { stream: true });
+    const all = rest.split("\n");
+    rest = all.pop();
+    all.forEach(line);
+    if (done) break;
   }
-  async next({ messages, tools, signal }) {
-    const limit = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(this.patience * 1000),
-    ]);
-    const r = await fetch(URL + "chat/completions", {
-      method: "POST",
-      signal: limit,
-      headers: {
-        Authorization: "Bearer " + this.key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: this.model,
-        messages,
-        tools,
-        max_tokens: 3000,
-        // Long silent reasoning would freeze a body that lives in real time.
-        ...(this.quiet ? { reasoning: { enabled: false } } : {}),
-        usage: { include: true },
-      }),
-    });
-    const body = await r.json().catch((e) => {
-      // Broken off in the middle is not the same as broken.
-      if (/Abort|Timeout/.test(e.name)) throw e;
-      return {};
-    });
-    const problem = body.error || body.choices?.[0]?.error;
-    if (!r.ok || problem) {
-      const text = problem?.message || "HTTP " + r.status;
-      if (this.quiet && /reasoning/i.test(text)) {
-        this.quiet = false;
-        return this.next({ messages, tools, signal });
+  m.tool_calls = m.tool_calls.filter((t) => t?.function.name);
+  for (const t of m.tool_calls)
+    t.id ||= "c" + Math.random().toString(36).slice(2);
+  if (!m.tool_calls.length) delete m.tool_calls;
+  if (!m.reasoning_details.length) delete m.reasoning_details;
+  return { message: some ? m : null, usage };
+}
+const fault = (p, status) => {
+  const e = Error(p?.message || "HTTP " + status);
+  e.status = +p?.code || status;
+  return e;
+};
+export class DeepSeek {
+  constructor({ key, model, onCost, fast }) {
+    Object.assign(this, { key, model, onCost, fast, quiet: true });
+  }
+  async next({ messages, tools, signal, onFirst }) {
+    const stop = new AbortController(),
+      limit = AbortSignal.any([signal, stop.signal]);
+    let timer, body;
+    // A reply may be long, but never silent for long.
+    const alive = (s = 20) => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => stop.abort(new DOMException("صمت طويل", "TimeoutError")),
+        s * 1000,
+      );
+    };
+    alive(40);
+    try {
+      const r = await fetch(URL + "chat/completions", {
+        method: "POST",
+        signal: limit,
+        headers: {
+          Authorization: "Bearer " + this.key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: this.model,
+          messages,
+          tools,
+          max_tokens: 3000,
+          stream: true,
+          // Long silent reasoning would freeze a body that lives in real time.
+          reasoning: this.quiet ? { enabled: false } : { effort: "low" },
+          // Of those who serve this model, whoever answers soonest.
+          ...(this.fast ? { provider: { sort: "latency" } } : {}),
+          usage: { include: true },
+        }),
+      });
+      if (r.ok && /event-stream/.test(r.headers.get("content-type"))) {
+        const watched = {
+          body: r.body.pipeThrough(
+            new TransformStream({
+              transform(x, c) {
+                // A comment that only keeps the line open is not an answer.
+                if (x.length > 40) alive();
+                c.enqueue(x);
+              },
+            }),
+          ),
+        };
+        body = await gather(watched, onFirst);
+      } else {
+        const b = await r.json().catch((e) => {
+          if (/Abort|Timeout/.test(e.name)) throw e;
+          return {};
+        });
+        const problem = b.error || b.choices?.[0]?.error;
+        if (!r.ok || problem) throw fault(problem, r.status);
+        body = { message: b.choices?.[0]?.message, usage: b.usage };
       }
-      const e = Error(text);
-      e.status = problem?.code || r.status;
+    } catch (e) {
+      if (this.quiet && /reasoning/i.test(e.message)) {
+        this.quiet = false;
+        return this.next({ messages, tools, signal, onFirst });
+      }
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
     this.onCost(+body.usage?.cost || 0);
-    const m = body.choices?.[0]?.message;
-    if (!m) throw Error("ردّ فارغ.");
+    const m = body.message;
+    if (!m || (!m.tool_calls?.length && !String(m.content || "").trim()))
+      throw Error("ردّ فارغ.");
     return m;
   }
 }
-// Who thinks with what. Two think for free, the rest with DeepSeek. Whoever's model fails borrows the next one down the list.
+// Who thinks with what. Two think for free, the rest with DeepSeek. Nobody waits
+// for a silent model: soon the next one is asked too, and whoever starts
+// answering first is listened to.
 export class Crew {
   real = true;
   constructor({ key, main, free, light, boss, onCost, onSwitch }) {
+    // "!" asks the same model again, at whichever provider OpenRouter prefers.
     this.rows = {
-      main: [main],
+      main: [main, main + "!", light],
+      boss: [boss, boss + "!", main, light],
       free: [...free, light, main],
-      boss: [boss, main],
     };
     for (const k in this.rows)
-      this.rows[k] = [...new Set(this.rows[k].filter(Boolean))];
+      this.rows[k] = [
+        ...new Set(this.rows[k].filter((x) => x && x !== "undefined!")),
+      ];
     Object.assign(this, {
       key,
       onCost,
@@ -148,51 +254,121 @@ export class Crew {
       minds: {},
       rest: {},
       now: {},
+      slow: {},
+      times: {},
     });
   }
   // Seconds between thoughts: what is free is also counted.
   pace(tier) {
-    return tier === "free" ? 25 : 7;
+    return tier === "free" ? 14 : 5;
   }
-  async next(ask) {
+  mind(id) {
+    return (this.minds[id] ||= new DeepSeek({
+      key: this.key,
+      model: id.replace(/!$/, ""),
+      fast: !/free$|!$/.test(id),
+      onCost: this.onCost,
+    }));
+  }
+  next(ask) {
     const { id, tier = "main" } = ask.mind.person,
-      row = this.rows[tier];
-    for (const model of row) {
-      const last = model === row.at(-1);
-      if (!last && this.rest[model] > Date.now()) continue;
-      const m = (this.minds[model] ||= new DeepSeek({
-        key: this.key,
-        model,
-        onCost: this.onCost,
-        patience: last ? 90 : 35,
-      }));
-      try {
-        const reply = await m.next(ask);
-        if (
-          !reply.tool_calls?.length &&
-          !String(reply.content || "").trim() &&
-          !last
-        )
-          throw Error("ردّ فارغ.");
-        // Another model may not accept this one's private notes.
-        if (tier !== "main") delete reply.reasoning_details;
-        if (this.now[id] !== model) {
-          const before = this.now[id];
-          this.now[id] = model;
-          this.onSwitch?.(id, model, before);
-        }
-        return reply;
-      } catch (e) {
-        if (e.name === "AbortError" || e.status === 401 || last) throw e;
-        const daily = e.status === 429 && /per.day|daily/i.test(e.message);
-        // The daily count is one for all free models, and starts over at
-        // midnight in Greenwich.
-        for (const f of daily ? row.filter((r) => /free$/.test(r)) : [model])
-          this.rest[f] = daily
-            ? new Date().setUTCHours(24, 0, 0, 0)
-            : Date.now() + (e.status === 429 ? 60000 : 300000);
-      }
-    }
+      all = this.rows[tier],
+      row = all.filter(
+        (m, i) => i === all.length - 1 || !(this.rest[m] > Date.now()),
+      ),
+      t0 = Date.now(),
+      runs = [];
+    return new Promise((ok, no) => {
+      let over = false,
+        leader = null,
+        timer,
+        i = 0,
+        open = 0;
+      const end = (f, v, keep) => {
+        over = true;
+        clearTimeout(timer);
+        ask.signal.removeEventListener("abort", quit);
+        for (const r of runs) if (r !== keep) r.stop.abort();
+        f(v);
+      };
+      const quit = () => end(no, new DOMException("", "AbortError"));
+      ask.signal.addEventListener("abort", quit);
+      const more = () => {
+        clearTimeout(timer);
+        if (over || i >= row.length) return;
+        const model = row[i++],
+          run = { model, stop: new AbortController() };
+        runs.push(run);
+        open++;
+        this.mind(model)
+          .next({
+            ...ask,
+            signal: run.stop.signal,
+            onFirst: () => {
+              if (over || leader) return;
+              leader = run;
+              clearTimeout(timer);
+              for (const r of runs)
+                if (r !== run) {
+                  // Left behind twice: let it rest a while.
+                  if ((this.slow[r.model] = (this.slow[r.model] || 0) + 1) > 1)
+                    ((this.rest[r.model] = Date.now() + 120000),
+                      (this.slow[r.model] = 0));
+                  r.stop.abort();
+                }
+            },
+          })
+          .then(
+            (reply) => {
+              open--;
+              if (over) return;
+              if (tier !== "main") delete reply.reasoning_details;
+              const name = model.replace(/!$/, ""),
+                s = (Date.now() - t0) / 1000,
+                before = this.now[id];
+              if (!leader || leader === run) this.slow[model] = 0;
+              const t = (this.times[id] ||= { n: 0, sum: 0, max: 0, by: {} });
+              t.n++;
+              t.sum += s;
+              t.last = s;
+              t.max = Math.max(t.max, s);
+              t.by[name] = (t.by[name] || 0) + 1;
+              if (before !== name) {
+                this.now[id] = name;
+                this.onSwitch?.(id, name, before);
+              }
+              end(ok, reply, run);
+            },
+            (e) => {
+              open--;
+              if (over) return;
+              if (leader === run) leader = null;
+              if (e.name !== "AbortError") {
+                (this.faults ||= {})[model] = e.message;
+                if (e.status === 401) return end(no, e);
+                const daily =
+                  e.status === 429 && /per.day|daily/i.test(e.message);
+                // The daily count is one for all free models, and starts over
+                // at midnight in Greenwich.
+                for (const f of daily
+                  ? all.filter((r) => /free$/.test(r))
+                  : [model])
+                  this.rest[f] = daily
+                    ? new Date().setUTCHours(24, 0, 0, 0)
+                    : Date.now() + (e.status === 429 ? 30000 : 60000);
+                if (daily)
+                  while (i < row.length - 1 && /free$/.test(row[i])) i++;
+                run.fault = e;
+              }
+              if (i < row.length && !leader) more();
+              else if (!open)
+                end(no, runs.findLast((r) => r.fault)?.fault || e);
+            },
+          );
+        timer = setTimeout(more, /free$/.test(model) ? 5000 : 8000);
+      };
+      more();
+    });
   }
 }
 // A written scene, for looking around without a key. Not minds.

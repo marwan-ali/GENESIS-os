@@ -111,6 +111,27 @@ export class Person {
       );
     this.play(this.holding?.kind === "pistol" && this.aiming ? "aim" : "idle");
   }
+  // Small life for whoever thinks or waits: nobody stands like a post.
+  fidget(dt, free) {
+    if (this.toy) {
+      if (this.playing !== this.toy.name) return void (this.toy = null);
+      if ((this.toy.left -= dt) <= 0) ((this.toy = null), this.rest());
+      return;
+    }
+    this.still = free && !this.talking ? (this.still ?? 2) - dt : 2;
+    if (this.still > 0) return;
+    this.still = 4 + Math.random() * 6;
+    const any = (l) => l[(Math.random() * l.length) | 0];
+    if (this.posture === "sitting") {
+      if (this.busy || this.seat.soft) return;
+      this.sitting = any(["sit", "ponder", "relaxed"]);
+      return void this.rest();
+    }
+    if (this.playing !== "idle" || this.holding?.kind === "pistol") return;
+    const name = any(["look", "think", "scratch", "look"]),
+      a = this.play(name, { once: true, fade: 0.4 });
+    if (a) this.toy = { name, left: a.getClip().duration - 0.4 };
+  }
   // Runs until step says it is over. Anything stronger can cut it short.
   until(step) {
     return new Promise((ok, no) => {
